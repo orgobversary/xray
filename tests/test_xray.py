@@ -1,11 +1,16 @@
 import contextlib
 import io
 import json
-from pathlib import Path
+import os
+import subprocess
+import sys
+import tarfile
 import tempfile
-from types import SimpleNamespace
+import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
 import code_xray as x
 
 
@@ -22,92 +27,206 @@ class XrayTests(unittest.TestCase):
         return p
 
     def test_python_ast_and_no_execution(self):
-        self.write('main.py', 'import os\nfrom .data import read\ndef main():\n    return read()\nif __name__ == "__main__":\n    raise RuntimeError("never execute")\n')
+        self.write(
+            "main.py",
+            'import os\nfrom .data import read\ndef main():\n    return read()\nif __name__ == "__main__":\n    raise RuntimeError("never execute")\n',
+        )
         r = x.scan(self.root)
-        self.assertEqual(r['symbols'][0]['name'], 'main')
-        self.assertEqual(r['imports'][1]['module'], '.data')
-        self.assertEqual(r['entry_points'][0]['line'], 5)
-        self.assertIn('read', [c['target'] for c in r['calls']])
+        self.assertEqual(r["symbols"][0]["name"], "main")
+        self.assertEqual(r["imports"][1]["module"], ".data")
+        self.assertEqual(r["entry_points"][0]["line"], 5)
+        self.assertIn("read", [c["target"] for c in r["calls"]])
 
     def test_manifest_evidence(self):
-        self.write('package.json', json.dumps({'scripts': {'dev': 'vite'}, 'dependencies': {'react': '^19'}, 'bin': 'cli.js'}))
-        self.write('pyproject.toml', '[project]\ndependencies=["pandas>=2"]\n[project.scripts]\nxray="pkg.cli:main"\n')
+        self.write(
+            "package.json",
+            json.dumps(
+                {
+                    "scripts": {"dev": "vite"},
+                    "dependencies": {"react": "^19"},
+                    "bin": "cli.js",
+                }
+            ),
+        )
+        self.write(
+            "pyproject.toml",
+            '[project]\ndependencies=["pandas>=2"]\n[project.scripts]\nxray="pkg.cli:main"\n',
+        )
         r = x.scan(self.root)
-        self.assertEqual(len(r['dependencies']), 2)
-        self.assertEqual(r['commands'][0]['command'], 'vite')
-        self.assertTrue(any('pkg.cli:main' in e['value'] for e in r['entry_points']))
+        self.assertEqual(len(r["dependencies"]), 2)
+        self.assertEqual(r["commands"][0]["command"], "vite")
+        self.assertTrue(any("pkg.cli:main" in e["value"] for e in r["entry_points"]))
 
     def test_exclusions_and_links(self):
-        self.write('.env.local', 'OPENAI_API_KEY=secret')
-        self.write('node_modules/x.js', 'fetch("x")')
-        self.write('data/private.py', 'secret=1')
-        self.write('real.py', 'x=1')
-        (self.root / 'alias.py').symlink_to(self.root / 'real.py')
-        r = x.scan(self.root, exclude=['data'])
-        self.assertEqual([f['path'] for f in r['files']], ['real.py'])
-        self.assertFalse(r['signals'])
+        self.write(".env.local", "OPENAI_API_KEY=secret")
+        self.write("node_modules/x.js", 'fetch("x")')
+        self.write("data/private.py", "secret=1")
+        self.write("real.py", "x=1")
+        (self.root / "alias.py").symlink_to(self.root / "real.py")
+        r = x.scan(self.root, exclude=["data"])
+        self.assertEqual([f["path"] for f in r["files"]], ["real.py"])
+        self.assertFalse(r["signals"])
 
     def test_bounds_and_bad_source(self):
-        self.write('a.py', 'def broken(')
-        self.write('b.py', 'x' * 300)
+        self.write("a.py", "def broken(")
+        self.write("b.py", "x" * 300)
         r = x.scan(self.root, max_bytes=100)
-        self.assertTrue(any('parsing failed' in w for w in r['warnings']))
-        self.assertEqual(r['summary']['skipped_content']['oversize'], 1)
+        self.assertTrue(any("parsing failed" in w for w in r["warnings"]))
+        self.assertEqual(r["summary"]["skipped_content"]["oversize"], 1)
         r = x.scan(self.root, max_files=1)
-        self.assertEqual(len(r['files']), 1)
-        self.assertTrue(any('File limit' in w for w in r['warnings']))
+        self.assertEqual(len(r["files"]), 1)
+        self.assertTrue(any("File limit" in w for w in r["warnings"]))
 
     def test_js_clues_and_signals(self):
-        self.write('app/transport.ts', 'import {x} from "openai";\nfetch("https://api.openai.com/v1/agents/sessions");\n')
+        self.write(
+            "app/transport.ts",
+            'import {x} from "openai";\nfetch("https://api.openai.com/v1/agents/sessions");\n',
+        )
         r = x.scan(self.root)
-        self.assertEqual(r['imports'][0]['module'], 'openai')
-        self.assertEqual(r['signals'][0]['line'], 2)
-        self.assertNotIn('https://', json.dumps(r['signals']))
+        self.assertEqual(r["imports"][0]["module"], "openai")
+        self.assertEqual(r["signals"][0]["line"], 2)
+        self.assertNotIn("https://", json.dumps(r["signals"]))
 
     def test_json_output_and_refuse_overwrite(self):
-        self.write('main.py', 'pass')
-        output = self.root / 'report.json'
-        self.assertEqual(x.main(['scan', str(self.root), '--json', '-o', str(output)]), 0)
-        self.assertEqual(json.loads(output.read_text())['schema_version'], 1)
+        self.write("main.py", "pass")
+        output = self.root / "report.json"
+        self.assertEqual(
+            x.main(["scan", str(self.root), "--json", "-o", str(output)]), 0
+        )
+        self.assertEqual(json.loads(output.read_text())["schema_version"], 1)
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(x.main(['scan', str(self.root), '-o', str(output)]), 1)
+            self.assertEqual(x.main(["scan", str(self.root), "-o", str(output)]), 1)
 
     def test_remote_credentials_rejected_before_git(self):
         with self.assertRaises(ValueError):
-            x.remote_scan('https://token@example.com/repo.git', None)
+            x.remote_scan("https://token@example.com/repo.git", None)
 
-    @unittest.skipUnless(x.shutil.which('git'), 'git unavailable')
+    @unittest.skipUnless(x.shutil.which("git"), "git unavailable")
     def test_remote_snapshot_with_local_git_fixture(self):
-        self.write('main.py', 'def hello():\n    return 42\n')
-        self.write('.env', 'secret=hidden')
-        (self.root / 'link.py').symlink_to('main.py')
-        x.run(['git', 'init', str(self.root)])
-        x.run(['git', '-C', str(self.root), 'add', '.'])
-        x.run(['git', '-C', str(self.root), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'fixture'])
+        self.write("main.py", "def hello():\n    return 42\n")
+        self.write(".env", "secret=hidden")
+        (self.root / "link.py").symlink_to("main.py")
+        x.run(["git", "init", str(self.root)])
+        x.run(["git", "-C", str(self.root), "add", "."])
+        x.run(
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-m",
+                "fixture",
+            ]
+        )
         original = x.run
+
         def local_clone(argv, **kwargs):
-            if 'clone' in argv:
-                argv = ['protocol.file.allow=always' if a == 'protocol.file.allow=never' else a for a in argv]
+            if "clone" in argv:
+                argv = [
+                    "protocol.file.allow=always"
+                    if a == "protocol.file.allow=never"
+                    else a
+                    for a in argv
+                ]
                 argv[-2] = str(self.root)
             return original(argv, **kwargs)
-        with patch.object(x, 'run', side_effect=local_clone):
-            r = x.remote_scan('https://example.invalid/repo.git', SimpleNamespace(exclude=[], max_files=100, max_bytes=262144))
-        self.assertEqual(len(r['commit']), 40)
-        self.assertEqual([f['path'] for f in r['files']], ['main.py'])
-        self.assertEqual(r['symbols'][0]['name'], 'hello')
+
+        stdout = io.StringIO()
+        with (
+            patch.object(x, "run", side_effect=local_clone),
+            contextlib.redirect_stdout(stdout),
+        ):
+            status = x.main(["scan", "https://example.invalid/repo.git", "--json"])
+        self.assertEqual(status, 0)
+        r = json.loads(stdout.getvalue())
+        self.assertEqual(len(r["commit"]), 40)
+        self.assertEqual([f["path"] for f in r["files"]], ["main.py"])
+        self.assertEqual(r["symbols"][0]["name"], "hello")
+
+    def assert_archive_stall(self, prefix):
+        # Use a real pipe and a finite producer lifetime to bound a failing test.
+        payload = self.root / "prefix.tar"
+        payload.write_bytes(prefix)
+        marker = self.root / "ready"
+        producer = (
+            "import pathlib, sys, time\n"
+            "sys.stdout.buffer.write(pathlib.Path(sys.argv[1]).read_bytes())\n"
+            "sys.stdout.buffer.flush()\n"
+            "pathlib.Path(sys.argv[2]).touch()\n"
+            "time.sleep(8)\n"
+        )
+        spawn = subprocess.Popen
+        children = []
+        workdirs = []
+
+        def archive(argv, **kwargs):
+            self.assertIn("archive", argv)
+            workdirs.append(Path(argv[argv.index("-C") + 1]).parent)
+            self.assertTrue(workdirs[-1].is_dir())
+            child = spawn(
+                [sys.executable, "-c", producer, str(payload), str(marker)], **kwargs
+            )
+            children.append(child)
+            return child
+
+        stderr = io.StringIO()
+        output = self.root / "report.json"
+        start = time.monotonic()
+        with (
+            patch.object(x, "ARCHIVE_TIMEOUT_SECONDS", 1),
+            patch.object(x.shutil, "which", return_value="git"),
+            patch.object(x, "run", side_effect=["", "fixture"]),
+            patch.object(x.subprocess, "Popen", side_effect=archive),
+            contextlib.redirect_stderr(stderr),
+        ):
+            status = x.main(
+                ["scan", "https://example.invalid/repo.git", "-o", str(output)]
+            )
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertTrue(marker.exists())
+        self.assertEqual(status, 1)
+        self.assertIn("git archive timed out", stderr.getvalue())
+        self.assertFalse(output.exists())
+        (child,) = children
+        self.assertIsNotNone(child.returncode)
+        if os.name == "posix":
+            with self.assertRaises(ChildProcessError):
+                os.waitpid(child.pid, os.WNOHANG)
+        self.assertFalse(workdirs[0].exists())
+
+    def test_archive_stalls_before_first_header(self):
+        self.assert_archive_stall(b"")
+
+    def test_archive_stalls_mid_file(self):
+        member = tarfile.TarInfo("partial.py")
+        member.size = 64 * 1024
+        self.assert_archive_stall(member.tobuf() + b"x" * (16 * 1024))
 
     def test_rpm_queries_no_install(self):
-        responses = ['demo\n1-1\nx86_64\nExample\n', 'python3\n', 'demo = 1\n', '/usr/bin/demo\n', 'postinstall scriptlet: echo example\n']
-        with patch.object(x.shutil, 'which', return_value='/usr/bin/rpm'), patch.object(x, 'run', side_effect=responses) as run:
-            r = x.rpm_report('demo', installed=True)
-            self.assertEqual(r['metadata']['name'], 'demo')
+        responses = [
+            "demo\n1-1\nx86_64\nExample\n",
+            "python3\n",
+            "demo = 1\n",
+            "/usr/bin/demo\n",
+            "postinstall scriptlet: echo example\n",
+        ]
+        with (
+            patch.object(x.shutil, "which", return_value="/usr/bin/rpm"),
+            patch.object(x, "run", side_effect=responses) as run,
+        ):
+            r = x.rpm_report("demo", installed=True)
+            self.assertEqual(r["metadata"]["name"], "demo")
             for call in run.call_args_list:
-                self.assertEqual(call.args[0][:2], ['rpm', '-q'])
-                self.assertNotIn('-i', call.args[0])
+                self.assertEqual(call.args[0][:2], ["rpm", "-q"])
+                self.assertNotIn("-i", call.args[0])
 
     def test_terminal_controls_removed(self):
-        self.assertNotIn('\x1b', x.safe_text('bad\x1b[2J'))
+        self.assertNotIn("\x1b", x.safe_text("bad\x1b[2J"))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

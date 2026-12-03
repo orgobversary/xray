@@ -1,0 +1,6 @@
+# Changelog
+
+## Unreleased
+
+- Package the existing 0.1.0 scanner as `obversary-xray` with a `code-xray` console command.
+- Add offline test coverage reporting, quality and security checks, distribution verification, and a tag-triggered GitHub draft-release workflow.
