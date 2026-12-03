@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Run from the XRAY checkout with build and twine installed.
+set -euo pipefail
+root=$(pwd -P)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -p "$tmp/direct" "$tmp/rebuilt" "$tmp/demo"
+python -m build --sdist --wheel --outdir "$tmp/direct" .
+python -m pip wheel --no-deps --wheel-dir "$tmp/rebuilt" "$tmp"/direct/*.tar.gz
+python -m twine check --strict "$tmp"/direct/* "$tmp"/rebuilt/*.whl
+python scripts/check-contents.py "$tmp"/direct/* "$tmp"/rebuilt/*.whl
+cd "$tmp"
+unset PYTHONPATH
+printf 'def hello():\n    return 42\n' > demo/example.py
+python "$root/code_xray.py" scan demo --json -o expected.json
+check_refusal() {
+    local status=0
+    "$@" scan demo --json -o expected.json 2>/dev/null || status=$?
+    test "$status" = 1
+    cmp original.json expected.json
+}
+cp expected.json original.json
+check_refusal python "$root/code_xray.py"
+for kind in direct rebuilt; do
+    python -m venv "$kind/env"
+    "$kind/env/bin/python" -m pip install --no-index --no-deps "$kind"/*.whl
+    version=$("$kind/env/bin/python" -c 'from importlib.metadata import version; print(version("obversary-xray"))')
+    test "$version" = "$(python "$root/code_xray.py" --version)"
+    test "$version" = "$("$kind/env/bin/code-xray" --version)"
+    if [[ ${GITHUB_REF_TYPE:-} == tag ]]; then
+        test "$GITHUB_REF_NAME" = "v$version"
+    fi
+    "$kind/env/bin/code-xray" --help > /dev/null
+    "$kind/env/bin/code-xray" scan demo --json > "$kind.json"
+    cmp expected.json "$kind.json"
+    check_refusal "$kind/env/bin/code-xray"
+done
+mkdir -p "$root/dist"
+cp direct/*.whl direct/*.tar.gz "$root/dist/"

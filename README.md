@@ -4,16 +4,26 @@ A small, read-only Python CLI for getting oriented in unfamiliar code and RPM pa
 
 ## Start here
 
-Requires Python **3.11+**. Use inside your Fedora toolbox or Distrobox as you would any other Python script.
+Requires Python **3.11+**. From the checkout, try a synthetic example in a temporary directory.
 
 ```bash
-python3 code_xray.py scan /path/to/facet-data-agent
-python3 code_xray.py scan /path/to/facet-data-agent --section deps
-python3 code_xray.py scan /path/to/facet-data-agent --section signals
-python3 code_xray.py scan /path/to/facet-data-agent --json -o facet-report.json
+demo=$(mktemp -d)
+printf 'def greet():\n    return "hello"\n' > "$demo/example.py"
+python3 code_xray.py scan "$demo" --section symbols
 ```
 
-Run from the extracted `code-xray` directory. Targets may be directories or individual files; paths with spaces need quotes. Existing report files are never overwritten. JSON contains the complete bounded report; `--section` and `--limit` affect the terminal tables only.
+The symbols table identifies `greet` as a function at `example.py:1`. XRAY reads the declaration without calling the function.
+
+For the installed command, create a virtual environment and install from this checkout.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/code-xray --version
+.venv/bin/code-xray scan "$demo" --json
+```
+
+Both commands accept directories and individual files. Quote paths containing spaces. Use `-o PATH` to create a new report outside the target directory. Existing report files are preserved. JSON contains the complete bounded report. `--section` and `--limit` control the terminal tables.
 
 ## GitHub / GitLab
 
@@ -83,3 +93,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 Tests use temporary fixtures and mock RPM queries; the script also works as an importable module (`scan(path)` returns a dictionary). JSON `schema_version` is `1`.
+
+## Project materials
+
+For local checks and release verification see [Contributing](CONTRIBUTING.md). Report handling and remote inspection limits are in [Security](SECURITY.md). Planned analysis features are in the [roadmap](ROADMAP.md).
