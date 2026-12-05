@@ -1,6 +1,6 @@
 # XRAY roadmap
 
-The local-first 0.1.0 candidate preserves report schema 1. Remote archive reads have a single 30-second deadline. Offline tests cover a complete Git archive, a stall before the first header, and a stall during file content, including process and temporary-directory cleanup.
+The published local-first 0.1.0 release preserves report schema 1. Remote archive reads have a single 30-second deadline. Offline tests cover a complete Git archive, a stall before the first header, and a stall during file content, including process and temporary-directory cleanup.
 
 1. **Release hardening.** The current shallow-clone behavior is accepted for 0.1.0. Evaluate enforceable transfer and temporary-disk budgets for future remote scanning.
 2. **Engineering evidence.** Define a TOML registry linking tools to engineering responsibilities, detection rules, documentation, and limitations. Design a versioned finding with a domain, observation, evidence location, and detection method.
