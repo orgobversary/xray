@@ -37,6 +37,60 @@ class XrayTests(unittest.TestCase):
         self.assertEqual(r["entry_points"][0]["line"], 5)
         self.assertIn("read", [c["target"] for c in r["calls"]])
 
+    def test_engineering_declarations(self):
+        self.write(".github/workflows/ci.yml", "malformed YAML is still a file")
+        self.write(
+            "pyproject.toml", '[project.scripts]\nhello="demo:run"\n[tool.ruff]\n'
+        )
+
+        def inspect():
+            return x.engineering_report(self.root, 5000, 262144, [])
+
+        result = inspect()
+        self.assertEqual(result, inspect())
+        self.assertEqual((result["kind"], result["schema_version"]), ("engineering", 1))
+        rows = result["findings"]
+        self.assertEqual(
+            {r["key"] for r in rows}, {None, "project", "project.scripts", "tool.ruff"}
+        )
+        self.assertTrue(any("hello = demo:run" in r["observation"] for r in rows))
+        workflow = next(r for r in rows if r["method"] == "path")
+        self.assertEqual(workflow["path"], ".github/workflows/ci.yml")
+        self.assertIn("Filename", workflow["limitation"])
+        self.assertIn("tool.ruff", x.render(result, "overview", 20))
+
+    def test_engineering_incomplete_and_excluded(self):
+        self.write("pyproject.toml", "[broken")
+        self.write(".github/workflows/ci.yml", "")
+        (self.root / "SECURITY.md").symlink_to(self.root / "pyproject.toml")
+        result = x.engineering_report(self.root, 5000, 262144, [".github"])
+        self.assertEqual(result["findings"], [])
+        self.assertTrue(any("malformed TOML" in w for w in result["warnings"]))
+        self.assertEqual(
+            x.engineering_report(self.root, 100, 2, [])["summary"]["skipped_content"][
+                "oversize"
+            ],
+            1,
+        )
+        self.assertTrue(
+            any(
+                "incomplete" in w
+                for w in x.engineering_report(self.root, 1, 262144, [])["warnings"]
+            )
+        )
+
+    def test_inspect_cli_output(self):
+        self.write("pyproject.toml", "# tool.ruff is only a comment")
+        output = self.root / "output.json"
+        args = ["inspect", str(self.root), "--json", "-o", str(output)]
+        self.assertEqual(x.main(args), 0)
+        original = output.read_bytes()
+        self.assertEqual(json.loads(original)["findings"], [])
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(x.main(args), 1)
+            self.assertEqual(x.main(["inspect", "https://example.org/project"]), 1)
+        self.assertEqual(output.read_bytes(), original)
+
     def test_manifest_evidence(self):
         self.write(
             "package.json",

@@ -125,3 +125,9 @@ Tests use temporary fixtures and mock RPM queries; the script also works as an i
 ## Project materials
 
 For local checks and release verification see [Contributing](CONTRIBUTING.md). Report handling and remote inspection limits are in [Security](SECURITY.md). Planned analysis features are in the [roadmap](ROADMAP.md).
+
+## Engineering inspection
+
+Run `code-xray inspect .` for a local checkout overview or `code-xray inspect . --json` for the versioned engineering report. From a source checkout use `python code_xray.py inspect .`; the bundled `xray_registry` directory supplies the detection rules. Existing standalone `scan` and `rpm` commands still run from the single script.
+
+Each finding identifies its domain, observation, relative evidence path, optional TOML key, method, and limitation. For example, a Ruff table is a parsed declaration, while a release workflow filename is path evidence. Hosted rules, actual workflow results, and published artifacts need independent verification. Review warnings and skipped-content counts when interpreting an empty result. Use `--exclude`, `--max-files`, and `--max-bytes` to control inspection.

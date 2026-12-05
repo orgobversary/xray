@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 ARCHIVE_TIMEOUT_SECONDS = 30
 SKIP = {
     ".git",
@@ -340,15 +340,66 @@ def scan(root, max_files=5000, max_bytes=262144, exclude=()):
             "Manifest evidence line numbers use the first text match; AST lines are exact.",
         ],
     }
+    for row, text in inventory(root, max_files, max_bytes, exclude, report):
+        if text is None:
+            continue
+        rel = row["path"]
+        p = Path(rel)
+        if p.suffix == ".py":
+            inspect_python(text, rel, report)
+        inspect_manifest(text, rel, report)
+        if p.suffix.lower() in {".js", ".jsx", ".ts", ".tsx", ".mjs"}:
+            for match in re.finditer(
+                r"""(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*)["']([^"']+)["']""",
+                text,
+            ):
+                report["imports"].append(
+                    {
+                        "file": rel,
+                        "line": text.count("\n", 0, match.start()) + 1,
+                        "module": match[1],
+                        "evidence": "Text match; may include comments",
+                    }
+                )
+        for number, line in enumerate(text.splitlines(), 1):
+            for label, pattern in [
+                (
+                    "OpenAI reference",
+                    r"\bOPENAI_API_KEY\b|api\.openai\.com|/v1/agents/sessions",
+                ),
+                ("Ollama reference", r"\bOLLAMA_HOST\b|\bollama\b"),
+                (
+                    "HTTP request reference",
+                    r"\bfetch\s*\(|\brequests\.(get|post)\s*\(",
+                ),
+            ]:
+                if re.search(pattern, line):
+                    report["signals"].append(
+                        {
+                            "file": rel,
+                            "line": number,
+                            "name": label,
+                            "evidence": "Text match; source line omitted",
+                        }
+                    )
+    return report
+
+
+def inventory(root, max_files, max_bytes, exclude, report):
     skipped: Counter[str] = Counter()
-    languages: Counter[str] = Counter()
     total_read = 0
+    decoded_bytes = 0
+
+    def walk_error(exc):
+        report["warnings"].append(
+            f"Directory unreadable ({type(exc).__name__}); inventory is incomplete"
+        )
 
     def walk():
         if root.is_file():
             yield root
             return
-        for parent, dirs, names in os.walk(root, followlinks=False):
+        for parent, dirs, names in os.walk(root, followlinks=False, onerror=walk_error):
             dirs[:] = sorted(
                 d
                 for d in dirs
@@ -383,7 +434,7 @@ def scan(root, max_files=5000, max_bytes=262144, exclude=()):
                 "content_scanned": False,
             }
             report["files"].append(row)
-            languages[language] += 1
+            yield row, None
             if size > max_bytes:
                 skipped["oversize"] += 1
                 continue
@@ -395,6 +446,7 @@ def scan(root, max_files=5000, max_bytes=262144, exclude=()):
             if len(raw) > max_bytes:
                 skipped["oversize"] += 1
                 continue
+            total_read += len(raw)
             if b"\0" in raw:
                 skipped["binary"] += 1
                 continue
@@ -403,57 +455,92 @@ def scan(root, max_files=5000, max_bytes=262144, exclude=()):
             except UnicodeDecodeError:
                 skipped["non_utf8"] += 1
                 continue
-            total_read += len(raw)
+            decoded_bytes += len(raw)
             row["content_scanned"] = True
-            if p.suffix == ".py":
-                inspect_python(text, rel, report)
-            inspect_manifest(text, rel, report)
-            if p.suffix.lower() in {".js", ".jsx", ".ts", ".tsx", ".mjs"}:
-                for match in re.finditer(
-                    r"""(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*)["']([^"']+)["']""",
-                    text,
-                ):
-                    report["imports"].append(
-                        {
-                            "file": rel,
-                            "line": text.count("\n", 0, match.start()) + 1,
-                            "module": match[1],
-                            "evidence": "Text match; may include comments",
-                        }
-                    )
-            for number, line in enumerate(text.splitlines(), 1):
-                for label, pattern in [
-                    (
-                        "OpenAI reference",
-                        r"\bOPENAI_API_KEY\b|api\.openai\.com|/v1/agents/sessions",
-                    ),
-                    ("Ollama reference", r"\bOLLAMA_HOST\b|\bollama\b"),
-                    (
-                        "HTTP request reference",
-                        r"\bfetch\s*\(|\brequests\.(get|post)\s*\(",
-                    ),
-                ]:
-                    if re.search(pattern, line):
-                        report["signals"].append(
-                            {
-                                "file": rel,
-                                "line": number,
-                                "name": label,
-                                "evidence": "Text match; source line omitted",
-                            }
-                        )
+            yield row, text
         except OSError as exc:
             report["warnings"].append(f"{rel}: unreadable ({type(exc).__name__})")
     report["summary"] = {
         "files": len(report["files"]),
-        "languages": dict(languages.most_common()),
-        "content_bytes_read": total_read,
+        "languages": dict(
+            Counter(row["language"] for row in report["files"]).most_common()
+        ),
+        "content_bytes_read": decoded_bytes,
         "skipped_content": dict(skipped),
     }
     if skipped:
         report["warnings"].append(
             "Some content was skipped; see summary.skipped_content"
         )
+
+
+def engineering_report(target, max_files, max_bytes, exclude):
+    root = Path(target).expanduser()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("inspect requires a local directory")
+    root = root.resolve()
+    registry = Path(__file__).resolve().parent / "xray_registry" / "engineering.toml"
+    with registry.open("rb") as handle:
+        rules = tomllib.load(handle)["rules"]
+    report: dict[str, Any] = {
+        "kind": "engineering",
+        "schema_version": 1,
+        "source": str(root),
+        "files": [],
+        "findings": [],
+        "warnings": [],
+        "limitations": [
+            "Local declarations only. Hosted rules, successful runs, and publication require external evidence.",
+            "Results cover recognized rules in inspected files. Generated directories, credentials, lockfiles and symlinks are skipped.",
+        ],
+    }
+
+    def record(rule, path, key=None, detail=None):
+        report["findings"].append(
+            {
+                "domain": rule["domain"],
+                "observation": detail or rule["observation"],
+                "path": path,
+                "key": key,
+                "method": "toml_key" if key else "path",
+                "limitation": "Configuration declaration only."
+                if key
+                else "Filename evidence only.",
+            }
+        )
+
+    for row, text in inventory(root, max_files, max_bytes, exclude, report):
+        path = row["path"]
+        if text is None:
+            for rule in rules:
+                if rule.get("path") == path:
+                    record(rule, path)
+            continue
+        if path != "pyproject.toml":
+            continue
+        try:
+            metadata = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            report["warnings"].append(
+                "pyproject.toml: malformed TOML; declarations unknown"
+            )
+            continue
+        for rule in rules:
+            key = rule.get("toml_key")
+            if not key:
+                continue
+            value: Any = metadata
+            for part in key.split("."):
+                value = value.get(part) if isinstance(value, dict) else None
+            if not isinstance(value, dict):
+                continue
+            if key == "project.scripts":
+                for name, entry in sorted(value.items()):
+                    if isinstance(entry, str):
+                        record(rule, path, key, f"Console script {name} = {entry}")
+            else:
+                record(rule, path, key)
+    del report["files"]
     return report
 
 
@@ -641,6 +728,22 @@ def table(headers, rows):
 
 def render(report, section, limit):
     lines = [f"Code X-Ray {VERSION} · {safe_text(report['source'])}"]
+    if report["kind"] == "engineering":
+        findings = report["findings"]
+        lines.append(f"Engineering findings: {len(findings)} (showing up to {limit})")
+        for finding in findings[:limit]:
+            location = finding["path"]
+            if finding["key"]:
+                location += " [" + finding["key"] + "]"
+            lines.append(
+                safe_text(
+                    f"{finding['domain']} | {finding['observation']} | {location}"
+                )
+            )
+        lines.extend(
+            safe_text(message) for message in report["warnings"] + report["limitations"]
+        )
+        return "\n".join(lines)
     if report["kind"] == "rpm":
         lines.append(table(["Field", "Value"], report["metadata"].items()))
         rpm_groups = [
@@ -755,22 +858,30 @@ def main(argv=None):
         ],
         default="overview",
     )
-    source.add_argument("--max-files", type=positive, default=5000)
-    source.add_argument(
-        "--max-bytes", type=positive, default=262144, help="maximum bytes read per file"
+    inspect = sub.add_parser(
+        "inspect", help="Inspect engineering declarations in a local checkout"
     )
-    source.add_argument(
-        "--exclude",
-        action="append",
-        default=[],
-        help="extra directory basename to omit (repeatable)",
-    )
+    inspect.add_argument("target", nargs="?", default=".")
+    for command in (source, inspect):
+        command.add_argument("--max-files", type=positive, default=5000)
+        command.add_argument(
+            "--max-bytes",
+            type=positive,
+            default=262144,
+            help="maximum bytes read per file",
+        )
+        command.add_argument(
+            "--exclude",
+            action="append",
+            default=[],
+            help="extra directory basename to omit (repeatable)",
+        )
     package = sub.add_parser(
         "rpm", help="Query an RPM file or installed RPM; never install it"
     )
     package.add_argument("target")
     package.add_argument("--installed", action="store_true")
-    for p in (source, package):
+    for p in (source, package, inspect):
         p.add_argument(
             "--json",
             action="store_true",
@@ -789,6 +900,10 @@ def main(argv=None):
     try:
         if args.action == "rpm":
             result = rpm_report(args.target, args.installed)
+        elif args.action == "inspect":
+            result = engineering_report(
+                args.target, args.max_files, args.max_bytes, args.exclude
+            )
         elif urlsplit(args.target).scheme in ("http", "https", "ssh", "git"):
             result = remote_scan(args.target, args)
         else:

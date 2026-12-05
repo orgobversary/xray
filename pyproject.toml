@@ -24,6 +24,10 @@ dev = ["ruff", "mypy", "coverage", "build", "twine", "pre-commit", "bandit", "pi
 
 [tool.setuptools]
 py-modules = ["code_xray"]
+packages = ["xray_registry"]
+
+[tool.setuptools.package-data]
+xray_registry = ["engineering.toml"]
 
 [tool.setuptools.dynamic]
 version = {attr = "code_xray.VERSION"}

@@ -14,7 +14,11 @@ for filename in sys.argv[1:]:
                 re.sub(r"^obversary_xray-[^/]+\.dist-info/", "metadata/", item)
                 for item in wheel.namelist()
             }
-        expected = {"code_xray.py"} | {
+        expected = {
+            "code_xray.py",
+            "xray_registry/__init__.py",
+            "xray_registry/engineering.toml",
+        } | {
             f"metadata/{item}"
             for item in (
                 "METADATA",
@@ -41,6 +45,8 @@ for filename in sys.argv[1:]:
         expected = {
             "code_xray.py",
             "pyproject.toml",
+            "xray_registry/__init__.py",
+            "xray_registry/engineering.toml",
             "LICENSE",
             "README.md",
             "PKG-INFO",
