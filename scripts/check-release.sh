@@ -12,6 +12,9 @@ python scripts/check-contents.py "$tmp"/direct/* "$tmp"/rebuilt/*.whl
 cd "$tmp"
 unset PYTHONPATH
 printf 'def hello():\n    return 42\n' > demo/example.py
+printf '[tool.ruff]\n' > demo/pyproject.toml
+python "$root/code_xray.py" inspect demo --json -o engineering.json
+python -c 'import json; assert any(r["key"] == "tool.ruff" for r in json.load(open("engineering.json"))["findings"])'
 python "$root/code_xray.py" scan demo --json -o expected.json
 check_refusal() {
     local status=0
@@ -33,6 +36,8 @@ for kind in direct rebuilt; do
     "$kind/env/bin/code-xray" --help > /dev/null
     "$kind/env/bin/code-xray" scan demo --json > "$kind.json"
     cmp expected.json "$kind.json"
+    "$kind/env/bin/code-xray" inspect demo --json > "$kind.engineering.json"
+    cmp engineering.json "$kind.engineering.json"
     check_refusal "$kind/env/bin/code-xray"
 done
 mkdir -p "$root/dist"

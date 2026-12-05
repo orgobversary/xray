@@ -1,0 +1,89 @@
+[[rules]]
+domain = "SCM"
+observation = "Git ignore file"
+path = ".gitignore"
+
+[[rules]]
+domain = "Governance"
+observation = "Contributor guide"
+path = "CONTRIBUTING.md"
+
+[[rules]]
+domain = "Governance"
+observation = "Security policy"
+path = "SECURITY.md"
+
+[[rules]]
+domain = "Maintenance"
+observation = "Changelog"
+path = "CHANGELOG.md"
+
+[[rules]]
+domain = "Maintenance"
+observation = "Dependabot configuration"
+path = ".github/dependabot.yml"
+
+[[rules]]
+domain = "Maintenance"
+observation = "CI dependency constraints"
+path = "constraints/ci.txt"
+
+[[rules]]
+domain = "SCM"
+observation = "Pull request template"
+path = ".github/PULL_REQUEST_TEMPLATE.md"
+
+[[rules]]
+domain = "Quality"
+observation = "Pre-commit configuration"
+path = ".pre-commit-config.yaml"
+
+[[rules]]
+domain = "CI/CD"
+observation = "CI workflow file"
+path = ".github/workflows/ci.yml"
+
+[[rules]]
+domain = "Release"
+observation = "Release workflow file"
+path = ".github/workflows/release.yml"
+
+[[rules]]
+domain = "Security"
+observation = "Security workflow file"
+path = ".github/workflows/security.yml"
+
+[[rules]]
+domain = "Packaging"
+observation = "Project metadata table"
+toml_key = "project"
+
+[[rules]]
+domain = "Packaging"
+observation = "Build system table"
+toml_key = "build-system"
+
+[[rules]]
+domain = "Packaging"
+observation = "Console script"
+toml_key = "project.scripts"
+
+[[rules]]
+domain = "Quality"
+observation = "Ruff configuration"
+toml_key = "tool.ruff"
+
+[[rules]]
+domain = "Quality"
+observation = "Coverage configuration"
+toml_key = "tool.coverage"
+
+[[rules]]
+domain = "Quality"
+observation = "Pytest configuration"
+toml_key = "tool.pytest.ini_options"
+
+[[rules]]
+domain = "Quality"
+observation = "Mypy configuration"
+toml_key = "tool.mypy"
