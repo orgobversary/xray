@@ -5,7 +5,7 @@ Use Python 3.11 or newer. From a fresh checkout run the following commands.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[dev]'
+python -m pip install -c constraints/ci.txt -e '.[dev]'
 pre-commit install
 ruff check .
 ruff format --check .
@@ -30,7 +30,7 @@ pip-audit --strict --no-deps -r "$requirements"
 gitleaks git --redact --no-banner .
 ```
 
-CI runs the offline suite on CPython 3.11 through 3.15 and reports branch-aware coverage. The package and security jobs use Python 3.12.
+CI runs the offline suite on CPython 3.11 through 3.15 and requires at least 70% branch-aware coverage. The package and security jobs use Python 3.12.
 
 ## Reviewing a release
 
@@ -44,3 +44,5 @@ CI runs the offline suite on CPython 3.11 through 3.15 and reports branch-aware 
 Review weekly pip and GitHub Actions update PRs individually. Check upstream changes, confirm action references remain full commit SHAs, then run the existing matrix and packaging checks. For a scheduled Security failure, identify the failing tool and affected revision, reproduce its command, and record the fix and successful rerun. Follow SECURITY.md for sensitive findings.
 
 For each release, record the reviewed PR head, merged main SHA and checks, tag target, draft workflow URL, artifact names and SHA-256 digests. Obtain separate maintainer approval for merge, tag and publication. Download both draft assets, compare their SHA-256 digests with the verified artifacts, then install and exercise the downloaded wheel in a clean environment before publication.
+
+The CI constraints pin direct development tools only. Transitive packages and isolated build requirements resolve independently. Refresh pins in a dedicated PR, record a clean installation, and verify the supported matrix, security checks, and both distribution builds.
