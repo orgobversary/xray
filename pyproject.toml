@@ -41,3 +41,6 @@ check_untyped_defs = true
 [tool.coverage.run]
 source = ["code_xray"]
 branch = true
+
+[tool.coverage.report]
+fail_under = 70

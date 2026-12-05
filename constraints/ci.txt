@@ -1,0 +1,10 @@
+# Direct development tools from successful XRAY CI and Security runs
+# 47394924473 and 47394924525, at main 49d6726.
+bandit==1.9.4
+build==1.6.1
+coverage==7.18.0
+mypy==2.4.1
+pip-audit==2.10.1
+pre-commit==4.7.0
+ruff==0.17.6
+twine==7.0.0
