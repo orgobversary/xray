@@ -26,3 +26,16 @@ Sources: [download v8](https://github.com/actions/download-artifact/releases/tag
 ## Reproduction
 
 Run `python -m unittest discover -s checks -v` for the inventory verifier's positive and negative cases. Run `bash scripts/check-release.sh` with the pinned build and twine tools installed for package verification; it writes `dist/`. The rehearsal workflow runs on a push, pull request, or manual dispatch, builds in one job and verifies in another. Check the producer manifest and the consumer log for the exact filenames, sizes and hashes. Review run evidence for the actual commit before relying on a result.
+
+## Recorded hosted evidence
+
+On 2026-12-08, [rehearsal run 48185752362](https://github.com/orgobversary/xray/actions/runs/48185752362) passed both jobs for commit `f96dee383b4de354b422acd502e598d9823acf49`, using the PR #10 upload pin together with the PR #9 download pin. GitHub-hosted runner version was `2.338.2`. The producer ran the existing release verification script, then recorded:
+
+| Distribution | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `obversary_xray-0.2.0-py3-none-any.whl` | 16089 | `ddde05cdd21e9cdcbfc488cf81df9011b21088aa0d357d51fcc8341fa3ab5d53` |
+| `obversary_xray-0.2.0.tar.gz` | 21861 | `939ef449809124b6b531b462cba551a7e284da49afa618f509b1359b3cea7f83` |
+
+The consumer verified those names, sizes and digests. Six verifier tests passed, including missing, renamed, extra, size-changed, and same-size corrupted files. These tests use synthetic files; the actual downloaded files passed the positive comparison. The [CI run](https://github.com/orgobversary/xray/actions/runs/48185751970) and [security run](https://github.com/orgobversary/xray/actions/runs/48185752249) for the same commit also passed. The rehearsal warned that the existing setup-python pin targets Node 20 and was forced to Node 24 by the hosted runner.
+
+This result supports the candidate upload/download **pair**. It does not exercise either candidate with the currently pinned counterpart, and the Dependabot PRs do not contain this rehearsal. For #9 and #10 individually, keep the hold recommendation until each intended intermediate pairing has its own passing rehearsal and checks at the actual PR merge base. For #11, the separate PR checks exercise setup-python in CI and security; verify current-head checks and merge base before merging. No recommendation authorizes a merge.
