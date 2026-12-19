@@ -225,6 +225,110 @@ class XrayTests(unittest.TestCase):
             any("project.license" in warning for warning in result["warnings"])
         )
 
+    def test_sbom_json_supported_versions_and_evidence(self):
+        examples = {
+            **{
+                f"spdx-{v}.json": {
+                    "spdxVersion": f"SPDX-{v}",
+                    "SPDXID": "SPDXRef-DOCUMENT",
+                }
+                for v in ("2.2", "2.3")
+            },
+            **{
+                f"nested/cdx-{v}.json": {"bomFormat": "CycloneDX", "specVersion": v}
+                for v in ("1.4", "1.5", "1.6", "1.7")
+            },
+        }
+        for name, content in examples.items():
+            self.write(name, json.dumps(content))
+        self.write("uv.lock", "not read")
+        self.write("example.py", "# SPDX-License-Identifier: MIT\n")
+        result = x.engineering_report(self.root, 100, 4096, [])
+        self.assertEqual(result, x.engineering_report(self.root, 100, 4096, []))
+        findings = [r for r in result["findings"] if r["method"] == "json_fields"]
+        self.assertEqual({r["path"] for r in findings}, set(examples))
+        for row in findings:
+            self.assertEqual(
+                set(row),
+                {"domain", "observation", "path", "key", "method", "limitation"},
+            )
+            self.assertIn("not verified", row["limitation"])
+            self.assertIn("structural", row["limitation"].lower())
+        self.assertTrue(any(r["method"] == "path" for r in result["findings"]))
+        self.assertTrue(
+            any(r["method"] == "source_comment" for r in result["findings"])
+        )
+        self.assertEqual(result["schema_version"], 1)
+
+    def test_sbom_json_negative_malformed_and_bounds(self):
+        self.write("ordinary.json", '{"hello": "world"}')
+        self.write("array.json", '[{"bomFormat":"CycloneDX","specVersion":"1.7"}]')
+        self.write(
+            "embedded.json",
+            '{"nested":{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT"}}',
+        )
+        self.write("bad.json", '{"bomFormat":"CycloneDX",')
+        self.write(
+            "duplicate.json",
+            '{"bomFormat":"CycloneDX","bomFormat":"CycloneDX","specVersion":"1.7"}',
+        )
+        self.write(
+            "nested-duplicate.json",
+            '{"bomFormat":"CycloneDX","specVersion":"1.7","x":{"a":1,"a":2}}',
+        )
+        self.write(
+            "constant.json", '{"bomFormat":"CycloneDX","specVersion":"1.7","x":NaN}'
+        )
+        self.write(
+            "deep.json",
+            '{"bomFormat":"CycloneDX","specVersion":"1.7","x":'
+            + "[" * 1200
+            + "0"
+            + "]" * 1200
+            + "}",
+        )
+        self.write(
+            "unsupported.json", '{"spdxVersion":"SPDX-3.0","SPDXID":"SPDXRef-DOCUMENT"}'
+        )
+        self.write("incomplete.json", '{"spdxVersion":"SPDX-2.3","SPDXID":"wrong"}')
+        self.write(
+            "oversize.json",
+            '{"bomFormat":"CycloneDX","specVersion":"1.7","x":"' + "a" * 5000 + '"}',
+        )
+        self.write("excluded/bom.json", '{"bomFormat":"CycloneDX","specVersion":"1.7"}')
+        self.write(
+            "node_modules/bom.json", '{"bomFormat":"CycloneDX","specVersion":"1.7"}'
+        )
+        self.write("credentials.json", '{"bomFormat":"CycloneDX","specVersion":"1.7"}')
+        (self.root / "link.json").symlink_to(self.root / "excluded/bom.json")
+        result = x.engineering_report(self.root, 100, 4096, ["excluded"])
+        self.assertFalse(any(r["method"] == "json_fields" for r in result["findings"]))
+        for name in (
+            "bad.json",
+            "duplicate.json",
+            "nested-duplicate.json",
+            "constant.json",
+            "deep.json",
+            "unsupported.json",
+            "incomplete.json",
+        ):
+            self.assertTrue(any(name in w for w in result["warnings"]), name)
+        self.assertFalse(any("ordinary.json" in w for w in result["warnings"]))
+        self.assertEqual(result["summary"]["skipped_content"]["oversize"], 1)
+
+    def test_sbom_depth_boundary_and_string_escapes(self):
+        prefix = '{"bomFormat":"CycloneDX","specVersion":"1.7","x":'
+        valid = prefix + "[" * 63 + json.dumps('"[[{\\') + "]" * 63 + "}"
+        too_deep = prefix + "[" * 64 + "0" + "]" * 64 + "}"
+        self.write("valid.json", valid)
+        self.write("too-deep.json", too_deep)
+        result = x.engineering_report(self.root, 100, 4096, [])
+        self.assertEqual(
+            [r["path"] for r in result["findings"] if r["method"] == "json_fields"],
+            ["valid.json"],
+        )
+        self.assertTrue(any("too-deep.json" in w for w in result["warnings"]))
+
     def test_manifest_evidence(self):
         self.write(
             "package.json",

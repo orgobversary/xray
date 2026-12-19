@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 VERSION = "0.2.0"
 SPDX_VALUE = re.compile(r"[A-Za-z0-9(][A-Za-z0-9.+(): \t-]{0,199}\Z")
+SBOM_HINT = re.compile(r'"(?:spdxVersion|bomFormat)"\s*:')
 ARCHIVE_TIMEOUT_SECONDS = 30
 SKIP = {
     ".git",
@@ -484,6 +485,68 @@ def inventory(root, max_files, max_bytes, exclude, report, *, lockfile_paths=Fal
         )
 
 
+def sbom_document(text):
+    """Recognize selected JSON document markers, without validating the schema."""
+
+    # Bound nesting independently of the JSON parser's interpreter-specific limits.
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > 64:
+                return None, bool(SBOM_HINT.search(text))
+        elif char in "]}":
+            depth -= 1
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    def invalid_constant(value):
+        raise ValueError("non-standard JSON constant")
+
+    try:
+        document = json.loads(
+            text, object_pairs_hook=unique_object, parse_constant=invalid_constant
+        )
+    except (ValueError, RecursionError):
+        return None, bool(SBOM_HINT.search(text))
+    if not isinstance(document, dict):
+        return None, False
+    version = document.get("spdxVersion")
+    if (
+        version in ("SPDX-2.2", "SPDX-2.3")
+        and document.get("SPDXID") == "SPDXRef-DOCUMENT"
+    ):
+        return ("spdx_json", version), False
+    version = document.get("specVersion")
+    if document.get("bomFormat") == "CycloneDX" and version in (
+        "1.4",
+        "1.5",
+        "1.6",
+        "1.7",
+    ):
+        return ("cyclonedx_json", version), False
+    return None, bool(
+        "spdxVersion" in document or document.get("bomFormat") == "CycloneDX"
+    )
+
+
 def engineering_report(target, max_files, max_bytes, exclude):
     root = Path(target).expanduser()
     if root.is_symlink() or not root.is_dir():
@@ -531,6 +594,23 @@ def engineering_report(target, max_files, max_bytes, exclude):
                 if rule.get("path") == path or rule.get("filename") == Path(path).name:
                     record(rule, path)
             continue
+        if Path(path).suffix.lower() == ".json":
+            sbom, incomplete = sbom_document(text)
+            if sbom:
+                kind, version = sbom
+                rule = next((r for r in rules if r.get("sbom_format") == kind), None)
+                if rule:
+                    record(
+                        rule,
+                        path,
+                        rule["sbom_key"],
+                        f"{rule['observation']} {version}",
+                        "json_fields",
+                    )
+            elif incomplete:
+                report["warnings"].append(
+                    f"{path}: malformed, unsupported, or incomplete SBOM candidate"
+                )
         if Path(path).suffix == ".py":
             rule = next(
                 (r for r in rules if r.get("source_tag") == "SPDX-License-Identifier"),
