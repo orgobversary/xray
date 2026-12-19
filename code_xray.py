@@ -385,7 +385,7 @@ def scan(root, max_files=5000, max_bytes=262144, exclude=()):
     return report
 
 
-def inventory(root, max_files, max_bytes, exclude, report):
+def inventory(root, max_files, max_bytes, exclude, report, *, lockfile_paths=False):
     skipped: Counter[str] = Counter()
     total_read = 0
     decoded_bytes = 0
@@ -416,7 +416,11 @@ def inventory(root, max_files, max_bytes, exclude, report):
                 f"File limit reached ({max_files}); inventory is incomplete"
             )
             break
-        if p.is_symlink() or secret_file(p.name) or p.name in LOCKS:
+        if (
+            p.is_symlink()
+            or secret_file(p.name)
+            or (p.name in LOCKS and not lockfile_paths)
+        ):
             skipped["excluded"] += 1
             continue
         rel = p.name if root.is_file() else p.relative_to(root).as_posix()
@@ -435,6 +439,9 @@ def inventory(root, max_files, max_bytes, exclude, report):
             }
             report["files"].append(row)
             yield row, None
+            if p.name in LOCKS:
+                # Engineering inspection recognizes the path, never its content.
+                continue
             if size > max_bytes:
                 skipped["oversize"] += 1
                 continue
@@ -491,7 +498,7 @@ def engineering_report(target, max_files, max_bytes, exclude):
         "warnings": [],
         "limitations": [
             "Local declarations only. Hosted rules, successful runs, and publication require external evidence.",
-            "Results cover recognized rules in inspected files. Generated directories, credentials, lockfiles and symlinks are skipped.",
+            "Results cover recognized rules in inspected files. Generated directories, credentials and symlinks are skipped. Lockfiles are recognized by name only; their contents are not read.",
         ],
     }
 
@@ -503,17 +510,22 @@ def engineering_report(target, max_files, max_bytes, exclude):
                 "path": path,
                 "key": key,
                 "method": "toml_key" if key else "path",
-                "limitation": "Configuration declaration only."
-                if key
-                else "Filename evidence only.",
+                "limitation": rule.get(
+                    "limitation",
+                    "Configuration declaration only."
+                    if key
+                    else "Filename evidence only.",
+                ),
             }
         )
 
-    for row, text in inventory(root, max_files, max_bytes, exclude, report):
+    for row, text in inventory(
+        root, max_files, max_bytes, exclude, report, lockfile_paths=True
+    ):
         path = row["path"]
         if text is None:
             for rule in rules:
-                if rule.get("path") == path:
+                if rule.get("path") == path or rule.get("filename") == Path(path).name:
                     record(rule, path)
             continue
         if path != "pyproject.toml":

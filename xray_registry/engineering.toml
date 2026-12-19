@@ -87,3 +87,45 @@ toml_key = "tool.pytest.ini_options"
 domain = "Quality"
 observation = "Mypy configuration"
 toml_key = "tool.mypy"
+
+[[rules]]
+domain = "Supply chain"
+observation = "uv dependency lockfile"
+filename = "uv.lock"
+limitation = "Filename evidence only; contents, validity, freshness, installation, and integrity are not verified."
+reference = "https://docs.astral.sh/uv/concepts/projects/layout/#the-lockfile"
+
+[[rules]]
+domain = "Supply chain"
+observation = "Poetry dependency lockfile"
+filename = "poetry.lock"
+limitation = "Filename evidence only; contents, validity, freshness, installation, and integrity are not verified."
+reference = "https://python-poetry.org/docs/basic-usage/#installing-dependencies"
+
+[[rules]]
+domain = "Supply chain"
+observation = "Cargo dependency lockfile"
+filename = "Cargo.lock"
+limitation = "Filename evidence only; contents, validity, freshness, installation, and integrity are not verified."
+reference = "https://doc.rust-lang.org/cargo/guide/cargo-toml-vs-cargo-lock.html"
+
+[[rules]]
+domain = "Supply chain"
+observation = "npm dependency lockfile"
+filename = "package-lock.json"
+limitation = "Filename evidence only; contents, validity, freshness, installation, and integrity are not verified."
+reference = "https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/"
+
+[[rules]]
+domain = "Supply chain"
+observation = "pnpm dependency lockfile"
+filename = "pnpm-lock.yaml"
+limitation = "Filename evidence only; contents, validity, freshness, installation, and integrity are not verified."
+reference = "https://pnpm.io/cli/install"
+
+[[rules]]
+domain = "Supply chain"
+observation = "Yarn dependency lockfile"
+filename = "yarn.lock"
+limitation = "Filename evidence only; contents, validity, freshness, installation, and integrity are not verified."
+reference = "https://classic.yarnpkg.com/en/docs/yarn-lock"

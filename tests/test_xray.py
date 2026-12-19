@@ -79,6 +79,58 @@ class XrayTests(unittest.TestCase):
             )
         )
 
+    def test_engineering_lockfile_paths_without_reading_contents(self):
+        names = (
+            "uv.lock",
+            "poetry.lock",
+            "Cargo.lock",
+            "package-lock.json",
+            "pnpm-lock.yaml",
+            "yarn.lock",
+        )
+        for index, name in enumerate(names):
+            content = "version = 1\n" if name == "uv.lock" else "malformed!" * 50
+            self.write(f"projects/{index}/{name}", content)
+        self.write("projects/other/UV.lock", "not recognized")
+        self.write("projects/other/package-lock.json.bak", "not recognized")
+        original_open = Path.open
+
+        def guarded_open(path, *args, **kwargs):
+            if path.name in x.LOCKS:
+                raise AssertionError("lockfile contents must not be opened")
+            return original_open(path, *args, **kwargs)
+
+        with patch.object(Path, "open", guarded_open):
+            result = x.engineering_report(self.root, 5000, 1, [])
+        rows = [row for row in result["findings"] if row["domain"] == "Supply chain"]
+        self.assertEqual({Path(row["path"]).name for row in rows}, set(names))
+        self.assertEqual(len(rows), len(names))
+        for row in rows:
+            self.assertEqual(
+                set(row),
+                {"domain", "observation", "path", "key", "method", "limitation"},
+            )
+            self.assertEqual((row["key"], row["method"]), (None, "path"))
+            self.assertIn("not verified", row["limitation"])
+        self.assertEqual(result["summary"]["content_bytes_read"], 0)
+        self.assertFalse(
+            any(Path(row["path"]).name in x.LOCKS for row in x.scan(self.root)["files"])
+        )
+
+    def test_engineering_lockfile_exclusions_and_bounds(self):
+        self.write("a/uv.lock", "")
+        self.write("b/poetry.lock", "")
+        self.write("excluded/Cargo.lock", "")
+        self.write("node_modules/package-lock.json", "")
+        (self.root / "yarn.lock").symlink_to(self.root / "a/uv.lock")
+        result = x.engineering_report(self.root, 5000, 100, ["excluded"])
+        self.assertEqual(
+            [r["path"] for r in result["findings"]], ["a/uv.lock", "b/poetry.lock"]
+        )
+        limited = x.engineering_report(self.root, 1, 100, ["excluded"])
+        self.assertEqual([r["path"] for r in limited["findings"]], ["a/uv.lock"])
+        self.assertTrue(any("File limit" in warning for warning in limited["warnings"]))
+
     def test_inspect_cli_output(self):
         self.write("pyproject.toml", "# tool.ruff is only a comment")
         output = self.root / "output.json"
