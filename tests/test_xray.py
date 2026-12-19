@@ -143,6 +143,88 @@ class XrayTests(unittest.TestCase):
             self.assertEqual(x.main(["inspect", "https://example.org/project"]), 1)
         self.assertEqual(output.read_bytes(), original)
 
+    def test_engineering_spdx_declarations_and_comment_tokens(self):
+        self.write("pyproject.toml", '[project]\nlicense = "MIT OR Apache-2.0"\n')
+        self.write(
+            "pkg/example.py",
+            "# SPDX-License-Identifier: (MIT OR Apache-2.0)\n"
+            'x = "# SPDX-License-Identifier: Fake"\n'
+            's = """\n# SPDX-License-Identifier: Fake-2\n"""\n'
+            'raise RuntimeError("never run")\n',
+        )
+        result = x.engineering_report(self.root, 5000, 262144, [])
+        rows = [row for row in result["findings"] if row["domain"] == "Licensing"]
+        self.assertEqual(len(rows), 2)
+        source = next(row for row in rows if row["method"] == "source_comment")
+        self.assertEqual(source["path"], "pkg/example.py")
+        self.assertEqual(source["key"], "SPDX-License-Identifier")
+        self.assertIn("(MIT OR Apache-2.0) (line 1)", source["observation"])
+        manifest = next(row for row in rows if row["method"] == "toml_value")
+        self.assertEqual(manifest["key"], "project.license")
+        self.assertIn("MIT OR Apache-2.0", manifest["observation"])
+        for row in rows:
+            self.assertEqual(
+                set(row),
+                {"domain", "observation", "path", "key", "method", "limitation"},
+            )
+            self.assertIn("not verified", row["limitation"])
+        self.assertEqual(result["schema_version"], 1)
+
+    def test_engineering_lockfile_and_spdx_evidence_coexist(self):
+        self.write("nested/uv.lock", "contents are not inspected")
+        self.write("main.py", "# SPDX-License-Identifier: MIT\n")
+        self.write("pyproject.toml", '[project]\nlicense = "Apache-2.0"\n')
+        report = x.engineering_report(self.root, 100, 4096, [])
+        evidence = {(row["path"], row["method"]) for row in report["findings"]}
+        self.assertTrue(
+            {
+                ("nested/uv.lock", "path"),
+                ("main.py", "source_comment"),
+                ("pyproject.toml", "toml_value"),
+            }
+            <= evidence
+        )
+
+    def test_engineering_spdx_invalid_excluded_and_oversized(self):
+        self.write("pyproject.toml", '[project]\nlicense = ""\n')
+        self.write(
+            "a.py", "# SPDX-License-Identifier: \n# SPDX-License-Identifier: MIT;bad\n"
+        )
+        self.write("b.py", "# SPDX-License-Identifier: " + "a" * 201 + "\n")
+        self.write("large.py", "# SPDX-License-Identifier: MIT\n" + "#" * 200)
+        self.write("excluded/secret.py", "# SPDX-License-Identifier: MIT\n")
+        (self.root / "alias.py").symlink_to(self.root / "a.py")
+        result = x.engineering_report(self.root, 5000, 100, ["excluded"])
+        self.assertFalse(
+            any(row["domain"] == "Licensing" for row in result["findings"])
+        )
+        self.assertTrue(any("project.license" in w for w in result["warnings"]))
+        self.assertTrue(any("a.py:1" in w for w in result["warnings"]))
+        self.assertTrue(any("a.py:2" in w for w in result["warnings"]))
+        self.assertGreaterEqual(result["summary"]["skipped_content"]["oversize"], 2)
+
+    def test_engineering_spdx_malformed_sources_are_incomplete(self):
+        self.write("pyproject.toml", "[broken")
+        self.write("bad.py", '# SPDX-License-Identifier: MIT\ns = """unterminated')
+        result = x.engineering_report(self.root, 5000, 262144, [])
+        self.assertFalse(
+            any(row["domain"] == "Licensing" for row in result["findings"])
+        )
+        self.assertTrue(any("malformed TOML" in w for w in result["warnings"]))
+        self.assertTrue(any("tokenization failed" in w for w in result["warnings"]))
+
+    def test_engineering_spdx_value_length_is_bounded(self):
+        self.write("pyproject.toml", '[project]\nlicense = "' + "x" * 201 + '"\n')
+        self.write("long.py", "# SPDX-License-Identifier: " + "x" * 201 + "\n")
+        result = x.engineering_report(self.root, 100, 4096, [])
+        self.assertFalse(
+            any(row["domain"] == "Licensing" for row in result["findings"])
+        )
+        self.assertTrue(any("long.py:1" in warning for warning in result["warnings"]))
+        self.assertTrue(
+            any("project.license" in warning for warning in result["warnings"])
+        )
+
     def test_manifest_evidence(self):
         self.write(
             "package.json",

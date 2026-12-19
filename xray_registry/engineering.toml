@@ -129,3 +129,18 @@ observation = "Yarn dependency lockfile"
 filename = "yarn.lock"
 limitation = "Filename evidence only; contents, validity, freshness, installation, and integrity are not verified."
 reference = "https://classic.yarnpkg.com/en/docs/yarn-lock"
+
+[[rules]]
+domain = "Licensing"
+observation = "Declared SPDX license expression"
+toml_key = "project.license"
+value_type = "spdx_declaration"
+limitation = "Declaration only; expression validity, applicability, and legal status are not verified."
+reference = "https://packaging.python.org/en/latest/specifications/pyproject-toml/#license"
+
+[[rules]]
+domain = "Licensing"
+observation = "SPDX identifier in Python comment"
+source_tag = "SPDX-License-Identifier"
+limitation = "Source comment only; expression validity, applicability, and legal status are not verified."
+reference = "https://spdx.github.io/spdx-spec/v2.3.1/using-SPDX-short-identifiers-in-source-files/"
