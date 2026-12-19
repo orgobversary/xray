@@ -4,7 +4,7 @@ The published local-first 0.1.0 release preserves report schema 1. Remote archiv
 
 1. **Release hardening.** The current shallow-clone behavior is accepted for 0.1.0. Track enforceable transfer and temporary-disk budgets in [issue #6](https://github.com/orgobversary/xray/issues/6).
 2. **Lockfile discovery.** Local engineering inspection recognizes six lockfile names as path evidence without reading their contents. Registry references link to the relevant tools' documentation; this does not validate the files.
-3. **SPDX declarations.** In a separate milestone, detect supported SPDX license identifier declarations with evidence and limits; distinguish a declared expression from a verified license or legal conclusion.
+3. **SPDX declarations.** Local inspection reports the root `project.license` string and Python SPDX comment tags as declarations. It does not validate expressions or determine applicable licenses. Other manifest fields and source-language comment syntaxes remain future work.
 4. **SBOM discovery.** Separately identify supported SPDX and CycloneDX documents with bounded structural inspection, malformed and size-limit tests, and explicit limits; discovery is not full schema validation. Specify SBOM generation separately.
 5. **Provenance discovery.** Separately recognize supported provenance or attestation document structures with bounded inspection and report that signatures, authenticity and claims are not verified.
 6. **Graph exports.** In a separate milestone, render imports, declared dependencies, and symbol containment from the report. Label each edge with the relationship observed. Test escaping and size limits before adding optional Graphviz rendering.

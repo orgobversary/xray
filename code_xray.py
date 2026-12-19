@@ -3,6 +3,7 @@
 
 import argparse
 import ast
+import io
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import tempfile
 import textwrap
 import threading
 import time
+import tokenize
 import tomllib
 from collections import Counter
 from pathlib import Path
@@ -21,6 +23,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 VERSION = "0.2.0"
+SPDX_VALUE = re.compile(r"[A-Za-z0-9(][A-Za-z0-9.+(): \t-]{0,199}\Z")
 ARCHIVE_TIMEOUT_SECONDS = 30
 SKIP = {
     ".git",
@@ -502,14 +505,14 @@ def engineering_report(target, max_files, max_bytes, exclude):
         ],
     }
 
-    def record(rule, path, key=None, detail=None):
+    def record(rule, path, key=None, detail=None, method=None):
         report["findings"].append(
             {
                 "domain": rule["domain"],
                 "observation": detail or rule["observation"],
                 "path": path,
                 "key": key,
-                "method": "toml_key" if key else "path",
+                "method": method or ("toml_key" if key else "path"),
                 "limitation": rule.get(
                     "limitation",
                     "Configuration declaration only."
@@ -528,6 +531,37 @@ def engineering_report(target, max_files, max_bytes, exclude):
                 if rule.get("path") == path or rule.get("filename") == Path(path).name:
                     record(rule, path)
             continue
+        if Path(path).suffix == ".py":
+            rule = next(
+                (r for r in rules if r.get("source_tag") == "SPDX-License-Identifier"),
+                None,
+            )
+            if rule:
+                try:
+                    tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+                except (tokenize.TokenError, IndentationError, SyntaxError):
+                    report["warnings"].append(
+                        f"{path}: Python tokenization failed; SPDX comments unknown"
+                    )
+                else:
+                    for token in tokens:
+                        if token.type != tokenize.COMMENT:
+                            continue
+                        match = re.fullmatch(
+                            r"#\s*SPDX-License-Identifier:\s*(.*?)\s*", token.string
+                        )
+                        if match and SPDX_VALUE.fullmatch(match[1]):
+                            record(
+                                rule,
+                                path,
+                                "SPDX-License-Identifier",
+                                f"SPDX declaration: {match[1]} (line {token.start[0]})",
+                                "source_comment",
+                            )
+                        elif match:
+                            report["warnings"].append(
+                                f"{path}:{token.start[0]}: empty or unsupported SPDX declaration"
+                            )
         if path != "pyproject.toml":
             continue
         try:
@@ -544,6 +578,14 @@ def engineering_report(target, max_files, max_bytes, exclude):
             value: Any = metadata
             for part in key.split("."):
                 value = value.get(part) if isinstance(value, dict) else None
+            if rule.get("value_type") == "spdx_declaration":
+                if isinstance(value, str) and SPDX_VALUE.fullmatch(value):
+                    record(rule, path, key, f"SPDX declaration: {value}", "toml_value")
+                elif value is not None:
+                    report["warnings"].append(
+                        "pyproject.toml: project.license is empty or unsupported as an SPDX declaration"
+                    )
+                continue
             if not isinstance(value, dict):
                 continue
             if key == "project.scripts":
