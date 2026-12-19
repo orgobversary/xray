@@ -144,3 +144,19 @@ observation = "SPDX identifier in Python comment"
 source_tag = "SPDX-License-Identifier"
 limitation = "Source comment only; expression validity, applicability, and legal status are not verified."
 reference = "https://spdx.github.io/spdx-spec/v2.3.1/using-SPDX-short-identifiers-in-source-files/"
+
+[[rules]]
+domain = "Supply chain"
+observation = "SPDX JSON document markers"
+sbom_format = "spdx_json"
+sbom_key = "spdxVersion, SPDXID"
+limitation = "Structural markers only; schema conformance, completeness, accuracy, origin, and authenticity are not verified."
+reference = "https://spdx.github.io/spdx-spec/v2.3.1/document-creation-information/"
+
+[[rules]]
+domain = "Supply chain"
+observation = "CycloneDX JSON document markers"
+sbom_format = "cyclonedx_json"
+sbom_key = "bomFormat, specVersion"
+limitation = "Structural markers only; schema conformance, completeness, accuracy, origin, and authenticity are not verified. CycloneDX documents can describe other kinds of bills of materials."
+reference = "https://www.cyclonedx.org/docs/1.7/json/"
