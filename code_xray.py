@@ -25,6 +25,9 @@ from urllib.parse import urlsplit
 VERSION = "0.2.0"
 SPDX_VALUE = re.compile(r"[A-Za-z0-9(][A-Za-z0-9.+(): \t-]{0,199}\Z")
 SBOM_HINT = re.compile(r'"(?:spdxVersion|bomFormat)"\s*:')
+PROVENANCE_HINT = re.compile(
+    r'"(?:_type|predicateType)"\s*:\s*"https://(?:in-toto\.io/Statement|slsa\.dev/provenance)/'
+)
 ARCHIVE_TIMEOUT_SECONDS = 30
 SKIP = {
     ".git",
@@ -485,9 +488,8 @@ def inventory(root, max_files, max_bytes, exclude, report, *, lockfile_paths=Fal
         )
 
 
-def sbom_document(text):
-    """Recognize selected JSON document markers, without validating the schema."""
-
+def bounded_json(text):
+    """Parse JSON with bounded nesting and reject ambiguous objects."""
     # Bound nesting independently of the JSON parser's interpreter-specific limits.
     depth = 0
     in_string = False
@@ -505,7 +507,7 @@ def sbom_document(text):
         elif char in "[{":
             depth += 1
             if depth > 64:
-                return None, bool(SBOM_HINT.search(text))
+                raise ValueError("JSON nesting limit")
         elif char in "]}":
             depth -= 1
 
@@ -520,10 +522,15 @@ def sbom_document(text):
     def invalid_constant(value):
         raise ValueError("non-standard JSON constant")
 
+    return json.loads(
+        text, object_pairs_hook=unique_object, parse_constant=invalid_constant
+    )
+
+
+def sbom_document(text):
+    """Recognize selected JSON document markers, without validating the schema."""
     try:
-        document = json.loads(
-            text, object_pairs_hook=unique_object, parse_constant=invalid_constant
-        )
+        document = bounded_json(text)
     except (ValueError, RecursionError):
         return None, bool(SBOM_HINT.search(text))
     if not isinstance(document, dict):
@@ -545,6 +552,32 @@ def sbom_document(text):
     return None, bool(
         "spdxVersion" in document or document.get("bomFormat") == "CycloneDX"
     )
+
+
+def provenance_document(text):
+    """Recognize SLSA v1 in-toto statement markers, not verify attestations."""
+    try:
+        document = bounded_json(text)
+    except (ValueError, RecursionError):
+        return False, bool(PROVENANCE_HINT.search(text))
+    if not isinstance(document, dict):
+        return False, False
+    statement = document.get("_type")
+    predicate = document.get("predicateType")
+    candidate = (
+        isinstance(statement, str)
+        and statement.startswith("https://in-toto.io/Statement/")
+    ) or (
+        isinstance(predicate, str)
+        and predicate.startswith("https://slsa.dev/provenance/")
+    )
+    match = (
+        statement == "https://in-toto.io/Statement/v1"
+        and predicate == "https://slsa.dev/provenance/v1"
+        and isinstance(document.get("subject"), list)
+        and isinstance(document.get("predicate"), dict)
+    )
+    return match, candidate and not match
 
 
 def engineering_report(target, max_files, max_bytes, exclude):
@@ -610,6 +643,22 @@ def engineering_report(target, max_files, max_bytes, exclude):
             elif incomplete:
                 report["warnings"].append(
                     f"{path}: malformed, unsupported, or incomplete SBOM candidate"
+                )
+            provenance, incomplete = provenance_document(text)
+            if provenance:
+                rule = next(
+                    (r for r in rules if r.get("provenance_format") == "slsa_v1"), None
+                )
+                if rule:
+                    record(
+                        rule,
+                        path,
+                        "_type, predicateType, subject, predicate",
+                        method="json_fields",
+                    )
+            elif incomplete:
+                report["warnings"].append(
+                    f"{path}: malformed, unsupported, or incomplete provenance candidate"
                 )
         if Path(path).suffix == ".py":
             rule = next(

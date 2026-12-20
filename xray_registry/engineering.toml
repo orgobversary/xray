@@ -160,3 +160,10 @@ sbom_format = "cyclonedx_json"
 sbom_key = "bomFormat, specVersion"
 limitation = "Structural markers only; schema conformance, completeness, accuracy, origin, and authenticity are not verified. CycloneDX documents can describe other kinds of bills of materials."
 reference = "https://www.cyclonedx.org/docs/1.7/json/"
+
+[[rules]]
+domain = "Supply chain"
+observation = "SLSA provenance v1 in-toto statement markers"
+provenance_format = "slsa_v1"
+limitation = "Structural markers only; schema, signatures, authenticity, origin, subjects, and claims are not verified. An unsigned statement does not establish an attestation."
+reference = "https://slsa.dev/spec/v1.0/provenance"

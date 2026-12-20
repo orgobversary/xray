@@ -26,6 +26,57 @@ class XrayTests(unittest.TestCase):
         p.write_text(text)
         return p
 
+    def test_provenance_markers_and_limits(self):
+        statement = {
+            "_type": "https://in-toto.io/Statement/v1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "subject": [],
+            "predicate": {},
+        }
+        valid = json.dumps(statement)
+        self.write("valid.json", valid)
+        self.write("nested.json", json.dumps({"nested": statement}))
+        self.write(
+            "unsupported.json",
+            json.dumps(
+                {**statement, "predicateType": "https://slsa.dev/provenance/v2"}
+            ),
+        )
+        self.write("bad.json", valid[:-1])
+        self.write("duplicate.json", valid[:-1] + ', "predicate": {}}')
+        self.write("incomplete.json", json.dumps({**statement, "subject": {}}))
+        self.write("large.json", valid[:-1] + ', "padding": "' + "x" * 1000 + '"}')
+        self.write("excluded/valid.json", valid)
+        (self.root / "link.json").symlink_to(self.root / "valid.json")
+        report = x.engineering_report(self.root, 5000, 500, ["excluded"])
+        rows = [r for r in report["findings"] if "SLSA provenance" in r["observation"]]
+        self.assertEqual([r["path"] for r in rows], ["valid.json"])
+        self.assertEqual(rows[0]["method"], "json_fields")
+        self.assertIn("not verified", rows[0]["limitation"])
+        self.assertEqual(
+            set(rows[0]),
+            {"domain", "observation", "path", "key", "method", "limitation"},
+        )
+        for name in (
+            "unsupported.json",
+            "bad.json",
+            "duplicate.json",
+            "incomplete.json",
+        ):
+            self.assertTrue(
+                any(name in w and "provenance" in w for w in report["warnings"])
+            )
+        self.assertEqual(report["summary"]["skipped_content"]["oversize"], 1)
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(x.provenance_document(valid), (True, False))
+        self.assertEqual(x.provenance_document("[]"), (False, False))
+        self.assertEqual(
+            x.provenance_document(
+                valid[:-1] + ', "deep": ' + "[" * 65 + "0" + "]" * 65 + "}"
+            ),
+            (False, True),
+        )
+
     def test_python_ast_and_no_execution(self):
         self.write(
             "main.py",
