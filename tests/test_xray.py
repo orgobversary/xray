@@ -82,6 +82,63 @@ class XrayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             x.project_map(self.root / "missing", 100, 2, [], 5)
 
+    def test_map_group_detail_and_all(self):
+        for i in reversed(range(25)):
+            self.write(f"tests/test_{i:02}.py", "x")
+        self.write("excluded/test_no.py", "x")
+        (self.root / "tests" / "test_link.py").symlink_to(
+            self.root / "tests/test_00.py"
+        )
+        output = x.project_map(self.root, 5000, 100, ["excluded"], 5, "tests")
+        self.assertIn("Tests (25)", output)
+        self.assertLess(output.index("test_00.py"), output.index("test_19.py"))
+        self.assertNotIn("test_20.py", output)
+        self.assertIn("+5 more (use --all)", output)
+        self.assertNotIn("test_link", output)
+        expanded = x.project_map(self.root, 5000, 100, ["excluded"], 5, "tests", True)
+        self.assertIn("test_24.py", expanded)
+        self.assertNotIn("+5 more", expanded)
+        self.assertIn(
+            "No files in this group.",
+            x.project_map(self.root, 5000, 100, [], 5, "storage"),
+        )
+        self.assertIn(
+            "File limit reached", x.project_map(self.root, 1, 100, [], 5, "tests")
+        )
+
+    def test_map_group_cli_validation(self):
+        self.write("tests/test_a.py", "long")
+        self.write("tests/test_\x1b[31m.py", "x")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(
+                x.main(
+                    [
+                        "map",
+                        str(self.root),
+                        "--group",
+                        "tests",
+                        "--all",
+                        "--max-bytes",
+                        "1",
+                    ]
+                ),
+                0,
+            )
+        self.assertIn("tests/test_a.py", output.getvalue())
+        self.assertIn("oversize", output.getvalue())
+        self.assertNotIn("\x1b", output.getvalue())
+        for flags in (
+            ["--all"],
+            ["--group", "tests", "--limit", "2"],
+            ["--group", "unknown"],
+        ):
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                x.main(["map", str(self.root), *flags])
+
     def test_provenance_markers_and_limits(self):
         statement = {
             "_type": "https://in-toto.io/Statement/v1",

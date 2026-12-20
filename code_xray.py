@@ -1023,7 +1023,24 @@ def map_limit(value):
     return value
 
 
-def project_map(target, max_files, max_bytes, exclude, limit):
+MAP_GROUPS = {
+    "documentation": "Documentation",
+    "manifest": "Manifest",
+    "build-packaging": "Build / packaging",
+    "tests": "Tests",
+    "entry-candidate": "Entry candidate",
+    "request-handling": "Request handling",
+    "external-connection": "External connection",
+    "interface": "Interface",
+    "storage": "Storage",
+    "processing-candidate": "Processing candidate",
+    "source-configuration": "Source / configuration",
+}
+
+
+def project_map(
+    target, max_files, max_bytes, exclude, limit, group=None, show_all=False
+):
     root = Path(target).expanduser()
     if root.is_symlink() or not root.is_dir():
         raise ValueError("map requires a local directory")
@@ -1035,14 +1052,25 @@ def project_map(target, max_files, max_bytes, exclude, limit):
     for row in report["files"]:
         groups.setdefault(row["role"], []).append(row["path"])
     lines = [f"Project map · {safe_text(root)}"]
-    if not groups:
-        lines.append("No files found.")
-    for name, paths in sorted(groups.items()):
-        paths.sort()
+    if group:
+        name = MAP_GROUPS[group]
+        paths = sorted(groups.get(name, []))
         lines.append(f"\n{name} ({len(paths)})")
-        lines.extend(f"  {safe_text(path)}" for path in paths[:limit])
-        if len(paths) > limit:
-            lines.append(f"  +{len(paths) - limit} more")
+        if not paths:
+            lines.append("  No files in this group.")
+        shown = len(paths) if show_all else min(len(paths), 20)
+        lines.extend(f"  {safe_text(path)}" for path in paths[:shown])
+        if len(paths) > shown:
+            lines.append(f"  +{len(paths) - shown} more (use --all)")
+    else:
+        if not groups:
+            lines.append("No files found.")
+        for name, paths in sorted(groups.items()):
+            paths.sort()
+            lines.append(f"\n{name} ({len(paths)})")
+            lines.extend(f"  {safe_text(path)}" for path in paths[:limit])
+            if len(paths) > limit:
+                lines.append(f"  +{len(paths) - limit} more")
     for warning in report["warnings"]:
         if warning != "Some content was skipped; see summary.skipped_content":
             lines.append("Warning: " + safe_text(warning))
@@ -1094,8 +1122,14 @@ def main(argv=None):
     mapping.add_argument(
         "--limit",
         type=map_limit,
-        default=5,
+        default=None,
         help="example paths per group (1–5; default: 5)",
+    )
+    mapping.add_argument(
+        "--group", choices=MAP_GROUPS, help="show paths in one inferred group"
+    )
+    mapping.add_argument(
+        "--all", action="store_true", help="show all paths in the selected group"
     )
     for command in (source, inspect, mapping):
         command.add_argument("--max-files", type=positive, default=5000)
@@ -1132,6 +1166,11 @@ def main(argv=None):
             help="write report, refuse an existing output file",
         )
     args = parser.parse_args(argv)
+    if args.action == "map":
+        if args.all and not args.group:
+            mapping.error("--all requires --group")
+        if args.group and args.limit is not None:
+            mapping.error("--limit applies only to the overview")
     try:
         if args.action == "map":
             print(
@@ -1140,7 +1179,9 @@ def main(argv=None):
                     args.max_files,
                     args.max_bytes,
                     args.exclude,
-                    args.limit,
+                    args.limit if args.limit is not None else 5,
+                    args.group,
+                    args.all,
                 )
             )
             return 0
