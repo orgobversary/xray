@@ -191,6 +191,66 @@ class XrayTests(unittest.TestCase):
             ):
                 x.main(["map", str(self.root), *flags])
 
+    def test_map_python_imports_evidence_and_bounds(self):
+        self.write(
+            "app.py",
+            "import os\nfrom .models import Thing, Other\nfrom . import utils\n",
+        )
+        self.write("bad.py", "import broken\nif (\n")
+        self.write("large.py", "import hidden\n" + "#" * 1000)
+        self.write("ignored/secret.py", "import excluded\n")
+        self.write("other.js", 'import "not_python";')
+        self.write("evil\x1b[31m.py", "import sys\n")
+        (self.root / "link.py").symlink_to(self.root / "app.py")
+        result = x.project_map(self.root, 5000, 200, ["ignored"], 5, view="imports")
+        self.assertIn("Python imports (4)", result)
+        self.assertIn("app.py:1  imports os", result)
+        self.assertIn("app.py:2  from .models import Thing, Other", result)
+        self.assertIn("app.py:3  from . import utils", result)
+        self.assertIn("bad.py: Python parsing failed", result)
+        self.assertIn("oversize", result)
+        self.assertNotIn("not_python", result)
+        self.assertNotIn("ignored/", result)
+        self.assertNotIn("link.py", result)
+        self.assertNotIn("\x1b", result)
+        self.assertIn("not resolved or confirmed to run", result)
+        self.assertEqual(
+            result, x.project_map(self.root, 5000, 200, ["ignored"], 5, view="imports")
+        )
+        self.assertIn(
+            "File limit reached",
+            x.project_map(self.root, 1, 200, [], 5, view="imports"),
+        )
+
+    def test_map_python_imports_empty_truncation_and_cli(self):
+        self.assertIn(
+            "No Python imports found.",
+            x.project_map(self.root, 100, 5000, [], 5, view="imports"),
+        )
+        self.write("many.py", "".join(f"import module_{i:02}\n" for i in range(25)))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(x.main(["map", str(self.root), "--view", "imports"]), 0)
+        self.assertIn("Python imports (25)", output.getvalue())
+        self.assertIn("many.py:20  imports module_19", output.getvalue())
+        self.assertNotIn("module_20", output.getvalue())
+        self.assertIn("+5 more (use --all)", output.getvalue())
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(
+                x.main(["map", str(self.root), "--view", "imports", "--all"]), 0
+            )
+        self.assertIn("many.py:25  imports module_24", output.getvalue())
+        for flags in (
+            ["--view", "imports", "--group", "tests"],
+            ["--view", "imports", "--limit", "2"],
+        ):
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                x.main(["map", str(self.root), *flags])
+
     def test_provenance_markers_and_limits(self):
         statement = {
             "_type": "https://in-toto.io/Statement/v1",
