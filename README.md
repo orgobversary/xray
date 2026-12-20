@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/branding/xray-banner.png" alt="XRAY — Inspect first, never execute" width="100%" />
+  <img src="https://raw.githubusercontent.com/orgobversary/xray/main/docs/assets/branding/xray-banner.png" alt="XRAY — Inspect first, never execute" width="100%" />
 </p>
 
 # XRAY
@@ -8,11 +8,11 @@
 [![Security](https://github.com/orgobversary/xray/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/orgobversary/xray/actions/workflows/security.yml)
 [![Release](https://img.shields.io/github/v/release/orgobversary/xray)](https://github.com/orgobversary/xray/releases)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-8be9fd)
-[![License](https://img.shields.io/github/license/orgobversary/xray)](LICENSE)
+[![License](https://img.shields.io/github/license/orgobversary/xray)](https://github.com/orgobversary/xray/blob/main/LICENSE)
 
 **Read-only source, engineering, and RPM inspection.** Find evidence for navigating an unfamiliar project without executing its code. XRAY is a Python 3.11+ CLI with no runtime dependencies, AI service, API key, or server.
 
-[Quickstart](#quickstart) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
+[Quickstart](#quickstart) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
 
 ## Quickstart
 
@@ -39,7 +39,7 @@ python3 -m venv .venv
 .venv/bin/code-xray --version
 ```
 
-This installs XRAY itself, not the project being inspected. The distribution package is named `obversary-xray`. See the [inspection guide](docs/inspection-guide.md) for installation, remote scan examples, flags, and report handling.
+This installs XRAY itself, not the project being inspected. The distribution package is named `obversary-xray`. See the [inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) for installation, remote scan examples, flags, and report handling.
 
 ## Capabilities
 
@@ -61,15 +61,15 @@ code-xray map . --view imports --all
 code-xray rpm ./some-package.rpm
 ```
 
-`scan`, `inspect`, and `rpm` also support JSON output. `-o PATH` creates a report only if the output path does not already exist. See the [inspection guide](docs/inspection-guide.md) for supported formats, defaults, exclusions, and limitations.
+`scan`, `inspect`, and `rpm` also support JSON output. `-o PATH` creates a report only if the output path does not already exist. See the [inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) for supported formats, defaults, exclusions, and limitations.
 
 ## Architecture
 
-[![XRAY system context: local file and directory inspection, temporary remote Git scanning, RPM queries, and report output.](docs/assets/diagrams/system-context.svg)](docs/assets/diagrams/system-context.svg)
+[![XRAY system context: local file and directory inspection, temporary remote Git scanning, RPM queries, and report output.](https://raw.githubusercontent.com/orgobversary/xray/main/docs/assets/diagrams/system-context.svg)](https://github.com/orgobversary/xray/blob/main/docs/assets/diagrams/system-context.svg)
 
 Select the diagram to view it at full size.
 
-The [architecture overview](docs/architecture/overview.md) includes the engineering inspection pipeline and the package verification and artifact-transfer diagrams, with editable Graphviz sources. Graphviz is a documentation-development tool; XRAY does not require it. Graph exports and other future work are described in the [roadmap](ROADMAP.md), not presented as existing capabilities.
+The [architecture overview](https://github.com/orgobversary/xray/blob/main/docs/architecture/overview.md) includes the engineering inspection pipeline and the package verification and artifact-transfer diagrams, with editable Graphviz sources. Graphviz is a documentation-development tool; XRAY does not require it. Graph exports and other future work are described in the [roadmap](https://github.com/orgobversary/xray/blob/main/ROADMAP.md), not presented as existing capabilities.
 
 ## Evidence and limits
 
@@ -79,9 +79,11 @@ The default inventory is bounded to 5,000 files, 256 KiB per file, and 32 MiB of
 
 ## Project materials
 
-- [Inspection guide](docs/inspection-guide.md) — usage, output, supported observations, and limitations.
-- [Terminal demonstrations](docs/terminal-demonstrations.md) — reproducible synthetic map and engineering examples.
-- [Architecture](docs/architecture/overview.md) — system context, inspection pipeline, and package assurance.
-- [Artifact assurance](docs/artifact-assurance.md) — transfer rehearsal evidence and limitations.
-- [Security](SECURITY.md), [contributing](CONTRIBUTING.md), and [roadmap](ROADMAP.md).
-- [Original ASCII branding](docs/assets/branding/original-ascii.md) and [MIT license](LICENSE).
+- [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) — usage, output, supported observations, and limitations.
+- [Terminal demonstrations](https://github.com/orgobversary/xray/blob/main/docs/terminal-demonstrations.md) — reproducible synthetic map and engineering examples.
+- [Architecture](https://github.com/orgobversary/xray/blob/main/docs/architecture/overview.md) — system context, inspection pipeline, and package assurance.
+- [Artifact assurance](https://github.com/orgobversary/xray/blob/main/docs/artifact-assurance.md) — transfer rehearsal evidence and limitations.
+- [Security](https://github.com/orgobversary/xray/blob/main/SECURITY.md), [contributing](https://github.com/orgobversary/xray/blob/main/CONTRIBUTING.md), and [roadmap](https://github.com/orgobversary/xray/blob/main/ROADMAP.md).
+- [Original ASCII branding](https://github.com/orgobversary/xray/blob/main/docs/assets/branding/original-ascii.md) and [MIT license](https://github.com/orgobversary/xray/blob/main/LICENSE).
+
+Repository and image links require network access and follow `main`, so their content can change.
