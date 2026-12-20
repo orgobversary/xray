@@ -1,5 +1,5 @@
 digraph assurance {
-  graph [rankdir=LR, bgcolor="#05050D", pad="0.35", nodesep="0.45", ranksep="0.55", fontname="DejaVu Sans", label="Package checks, transfer rehearsal and draft release", labelloc=t, fontsize=18, fontcolor="#E2E8F0"];
+  graph [rankdir=TB, bgcolor="#05050D", pad="0.25", nodesep="0.35", ranksep="0.45", fontname="DejaVu Sans", label="Package checks and release assurance", labelloc=t, fontsize=18, fontcolor="#E2E8F0"];
   node [shape=box, style="rounded,filled", color="#8BE9FD", fillcolor="#111827", fontcolor="#E2E8F0", fontname="DejaVu Sans", margin="0.18,0.12"];
   edge [color="#A78BFA", fontcolor="#E2E8F0", fontname="DejaVu Sans", fontsize=10];
   commit [label="Source revision"];
