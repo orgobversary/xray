@@ -80,6 +80,7 @@ The default inventory is bounded to 5,000 files, 256 KiB per file, and 32 MiB of
 ## Project materials
 
 - [Inspection guide](docs/inspection-guide.md) — usage, output, supported observations, and limitations.
+- [Terminal demonstrations](docs/terminal-demonstrations.md) — reproducible synthetic map and engineering examples.
 - [Architecture](docs/architecture/overview.md) — system context, inspection pipeline, and package assurance.
 - [Artifact assurance](docs/artifact-assurance.md) — transfer rehearsal evidence and limitations.
 - [Security](SECURITY.md), [contributing](CONTRIBUTING.md), and [roadmap](ROADMAP.md).

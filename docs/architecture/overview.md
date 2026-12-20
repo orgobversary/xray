@@ -20,7 +20,9 @@ Engineering inspection recognizes selected file paths, root `pyproject.toml` dec
 
 ## Package checks and artifact transfer
 
-![Source revision leading separately to CI and security, a package verification and artifact transfer rehearsal, and a tag-triggered draft release with maintainer review.](../assets/diagrams/release-assurance.svg)
+[![Source revision leading separately to CI and security, a package verification and artifact transfer rehearsal, and a tag-triggered draft release with maintainer review.](../assets/diagrams/release-assurance.svg)](../assets/diagrams/release-assurance.svg)
+
+Select the diagram to view it at full size.
 
 [Graphviz source](release-assurance.dot)
 
