@@ -1,0 +1,19 @@
+digraph assurance {
+  graph [rankdir=LR, bgcolor="#05050D", pad="0.35", nodesep="0.45", ranksep="0.55", fontname="DejaVu Sans", label="Package checks, transfer rehearsal and draft release", labelloc=t, fontsize=18, fontcolor="#E2E8F0"];
+  node [shape=box, style="rounded,filled", color="#8BE9FD", fillcolor="#111827", fontcolor="#E2E8F0", fontname="DejaVu Sans", margin="0.18,0.12"];
+  edge [color="#A78BFA", fontcolor="#E2E8F0", fontname="DejaVu Sans", fontsize=10];
+  commit [label="Source revision"];
+  ci [label="CI / security\ntests, quality, scans"];
+  checks [label="Package verification\nbuild, inventory, install, parity"];
+  manifest [label="Rehearsal producer\nrecord names, sizes, hashes"];
+  transfer [label="Artifact transfer"];
+  verify [label="Rehearsal consumer\nverify inventory and hashes"];
+  tag [label="Separate v* tag push"];
+  draft [label="Release workflow\nbuild and create draft"];
+  review [label="Maintainer review\nand publication"];
+  commit -> ci; commit -> checks;
+  checks -> manifest [label="rehearsal"];
+  manifest -> transfer -> verify;
+  commit -> tag [style=dashed, label="separate action"];
+  tag -> draft -> review;
+}
