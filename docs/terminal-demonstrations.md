@@ -81,7 +81,7 @@ python3 "$xray_cli" inspect "$xray_demo" | sed "s|$xray_demo|<demo>|g"
 ```
 
 ```text
-Code X-Ray 0.2.0 · <demo>
+Code X-Ray 0.3.0 · <demo>
 Engineering findings: 2 (showing up to 20)
 Packaging | Project metadata table | pyproject.toml [project]
 Quality | Ruff configuration | pyproject.toml [tool.ruff]

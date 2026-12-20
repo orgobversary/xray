@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SPDX_VALUE = re.compile(r"[A-Za-z0-9(][A-Za-z0-9.+(): \t-]{0,199}\Z")
 SBOM_HINT = re.compile(r'"(?:spdxVersion|bomFormat)"\s*:')
 PROVENANCE_HINT = re.compile(
