@@ -5,8 +5,9 @@ root=$(pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp/direct" "$tmp/rebuilt" "$tmp/demo"
-python -m build --sdist --wheel --outdir "$tmp/direct" .
-python -m pip wheel --no-deps --wheel-dir "$tmp/rebuilt" "$tmp"/direct/*.tar.gz
+uv build --sdist --build-constraints constraints/build.txt --out-dir "$tmp/direct" .
+uv build --wheel --build-constraints constraints/build.txt --out-dir "$tmp/direct" .
+uv build --wheel --build-constraints constraints/build.txt --out-dir "$tmp/rebuilt" "$tmp"/direct/*.tar.gz
 python -m twine check --strict "$tmp"/direct/* "$tmp"/rebuilt/*.whl
 python scripts/check-contents.py "$tmp"/direct/* "$tmp"/rebuilt/*.whl
 cd "$tmp"
@@ -29,8 +30,8 @@ check_refusal() {
 cp expected.json original.json
 check_refusal python "$root/code_xray.py"
 for kind in direct rebuilt; do
-    python -m venv "$kind/env"
-    "$kind/env/bin/python" -m pip install --no-index --no-deps "$kind"/*.whl
+    uv venv --python "$(command -v python)" "$kind/env"
+    uv pip install --python "$kind/env/bin/python" --no-index --no-deps "$kind"/*.whl
     version=$("$kind/env/bin/python" -c 'from importlib.metadata import version; print(version("obversary-xray"))')
     test "$version" = "$(python "$root/code_xray.py" --version)"
     test "$version" = "$("$kind/env/bin/code-xray" --version)"
