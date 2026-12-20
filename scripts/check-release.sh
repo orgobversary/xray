@@ -11,12 +11,13 @@ python -m twine check --strict "$tmp"/direct/* "$tmp"/rebuilt/*.whl
 python scripts/check-contents.py "$tmp"/direct/* "$tmp"/rebuilt/*.whl
 cd "$tmp"
 unset PYTHONPATH
-printf 'def hello():\n    return 42\n' > demo/example.py
+printf 'import os\ndef hello():\n    return 42\n' > demo/example.py
 printf '[tool.ruff]\n' > demo/pyproject.toml
 python "$root/code_xray.py" inspect demo --json -o engineering.json
 python "$root/code_xray.py" map demo > expected.map
 python "$root/code_xray.py" map demo --group manifest --all > expected-group.map
 python "$root/code_xray.py" map demo --view folders --all > expected-folders.map
+python "$root/code_xray.py" map demo --view imports --all > expected-imports.map
 python -c 'import json; assert any(r["key"] == "tool.ruff" for r in json.load(open("engineering.json"))["findings"])'
 python "$root/code_xray.py" scan demo --json -o expected.json
 check_refusal() {
@@ -43,6 +44,8 @@ for kind in direct rebuilt; do
     cmp expected-group.map "$kind.group.map"
     "$kind/env/bin/code-xray" map demo --view folders --all > "$kind.folders.map"
     cmp expected-folders.map "$kind.folders.map"
+    "$kind/env/bin/code-xray" map demo --view imports --all > "$kind.imports.map"
+    cmp expected-imports.map "$kind.imports.map"
     "$kind/env/bin/code-xray" scan demo --json > "$kind.json"
     cmp expected.json "$kind.json"
     "$kind/env/bin/code-xray" inspect demo --json > "$kind.engineering.json"

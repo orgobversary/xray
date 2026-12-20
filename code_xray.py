@@ -153,7 +153,7 @@ def evidence_line(text, key):
     return next((i for i, line in enumerate(text.splitlines(), 1) if key in line), 1)
 
 
-def inspect_python(text, path, report):
+def inspect_python(text, path, report, *, imports_only=False):
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError, RecursionError) as exc:
@@ -162,6 +162,8 @@ def inspect_python(text, path, report):
         )
         return
     for node in ast.walk(tree):
+        if imports_only and not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             report["symbols"].append(
                 {
@@ -1045,14 +1047,46 @@ def project_map(
     if root.is_symlink() or not root.is_dir():
         raise ValueError("map requires a local directory")
     root = root.resolve()
-    report: dict[str, Any] = {"files": [], "warnings": []}
-    for _row, _text in inventory(root, max_files, max_bytes, exclude, report):
-        pass
+    report: dict[str, Any] = {
+        "files": [],
+        "warnings": [],
+        "imports": [],
+        "symbols": [],
+        "entry_points": [],
+        "calls": [],
+    }
+    for row, text in inventory(root, max_files, max_bytes, exclude, report):
+        if view == "imports" and text is not None and Path(row["path"]).suffix == ".py":
+            inspect_python(text, row["path"], report, imports_only=True)
     groups: dict[str, list[str]] = {}
     for row in report["files"]:
         groups.setdefault(row["role"], []).append(row["path"])
     lines = [f"Project map · {safe_text(root)}"]
-    if view == "folders":
+    if view == "imports":
+        imports = sorted(
+            report["imports"],
+            key=lambda item: (
+                item["file"],
+                item["line"],
+                item["module"],
+                item.get("names", []),
+            ),
+        )
+        shown = len(imports) if show_all else min(len(imports), 20)
+        lines.append(f"\nPython imports ({len(imports)})")
+        if not imports:
+            lines.append("  No Python imports found.")
+        for item in imports[:shown]:
+            if "names" in item:
+                declaration = f"from {item['module']} import {', '.join(item['names'])}"
+            else:
+                declaration = f"imports {item['module']}"
+            lines.append(
+                f"  {safe_text(item['file'])}:{item['line']}  {safe_text(declaration)}"
+            )
+        if len(imports) > shown:
+            lines.append(f"  +{len(imports) - shown} more (use --all)")
+    elif view == "folders":
         counts: Counter[tuple[str, ...]] = Counter()
         root_files = 0
         for row in report["files"]:
@@ -1100,7 +1134,11 @@ def project_map(
             lines.append(
                 f"Warning: {count} file(s) skipped content ({reason.replace('_', ' ')})"
             )
-    if view == "folders":
+    if view == "imports":
+        lines.append(
+            "\nPython AST declarations; imports are not resolved or confirmed to run."
+        )
+    elif view == "folders":
         lines.append("\nFolder counts include inventoried files in subfolders.")
     else:
         lines.append("\nGroups are inferred from file and folder names.")
@@ -1139,7 +1177,7 @@ def main(argv=None):
     mapping = sub.add_parser(
         "map",
         help="Show likely file groups in a local project",
-        description="Group inventoried files by filename and folder heuristics; no relationships are inferred. Example: code-xray map . --limit 3 --exclude vendor",
+        description="Explore local project groups, folders, and Python import declarations. Example: code-xray map . --view imports",
     )
     mapping.add_argument("target", nargs="?", default=".")
     mapping.add_argument(
@@ -1152,7 +1190,9 @@ def main(argv=None):
         "--group", choices=MAP_GROUPS, help="show paths in one inferred group"
     )
     mapping.add_argument(
-        "--view", choices=("folders",), help="show an inventoried folder tree"
+        "--view",
+        choices=("folders", "imports"),
+        help="show folders or Python import declarations",
     )
     mapping.add_argument(
         "--all", action="store_true", help="show all rows in a detail view"
@@ -1196,7 +1236,7 @@ def main(argv=None):
         if args.group and args.view:
             mapping.error("--group and --view cannot be combined")
         if args.all and not (args.group or args.view):
-            mapping.error("--all requires --group or --view folders")
+            mapping.error("--all requires --group or --view")
         if (args.group or args.view) and args.limit is not None:
             mapping.error("--limit applies only to the overview")
     try:
