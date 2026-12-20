@@ -1,0 +1,2 @@
+# Isolated build backend; independent of uv.lock.
+setuptools==84.2.1

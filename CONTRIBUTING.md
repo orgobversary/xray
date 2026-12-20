@@ -1,17 +1,17 @@
 # Developing Code X-Ray
 
-Use Python 3.11 or newer. From a fresh checkout run the following commands.
+Install uv 0.12.7 and use CPython 3.11 or newer (CI covers 3.11–3.15; packaging and security use 3.12). From a fresh checkout:
 
 ```bash
-python3 -m venv .venv
+uv sync --locked --all-groups --extra dev --python 3.12
 source .venv/bin/activate
-python -m pip install -c constraints/ci.txt -e '.[dev]'
 pre-commit install
 ruff check .
 ruff format --check .
 mypy code_xray.py
 coverage run -m unittest discover -s tests -v
 coverage report -m
+python -m unittest discover -s checks -p test_artifact_manifest.py -v
 bandit -ll code_xray.py
 bash scripts/check-release.sh
 git diff --check
@@ -25,7 +25,10 @@ Use the activated development environment above and a full Git clone. Bandit che
 
 ```bash
 requirements=$(mktemp)
-python -m pip freeze --exclude obversary-xray > "$requirements"
+UV_PROJECT_ENVIRONMENT=/tmp/xray-audit-env uv sync --locked --all-groups --extra dev --python 3.12
+uv pip freeze --python /tmp/xray-audit-env/bin/python --exclude obversary-xray > "$requirements"
+pip-audit --strict --no-deps -r "$requirements"
+uv export --locked --all-groups --extra dev --no-emit-project --no-hashes --no-header --no-annotate -o "$requirements"
 pip-audit --strict --no-deps -r "$requirements"
 gitleaks git --redact --no-banner .
 ```
@@ -41,8 +44,8 @@ CI runs the offline suite on CPython 3.11 through 3.15 and requires at least 70%
 
 ## Maintenance
 
-Review weekly pip and GitHub Actions update PRs individually. Check upstream changes, confirm action references remain full commit SHAs, then run the existing matrix and packaging checks. For a scheduled Security failure, identify the failing tool and affected revision, reproduce its command, and record the fix and successful rerun. Follow SECURITY.md for sensitive findings.
+Review dependency and GitHub Actions update PRs individually. Check upstream changes, confirm action references remain full commit SHAs, then run the existing matrix and packaging checks. For a scheduled Security failure, identify the failing tool and affected revision, reproduce its command, and record the fix and successful rerun. Follow SECURITY.md for sensitive findings.
 
 For each release, record the reviewed PR head, merged main SHA and checks, tag target, draft workflow URL, artifact names and SHA-256 digests. Obtain separate maintainer approval for merge, tag and publication. Download both draft assets, compare their SHA-256 digests with the verified artifacts, then install and exercise the downloaded wheel in a clean environment before publication.
 
-The CI constraints pin direct development tools only. Transitive packages and isolated build requirements resolve independently. Refresh pins in a dedicated PR, record a clean installation, and verify the supported matrix, security checks, and both distribution builds.
+The eight direct CI tool versions are pinned in dependency groups; `uv.lock` records the resolved graph for supported interpreters. The public `dev` extra remains available. Update the groups and lock together, review dependency changes, and run the supported matrix and security checks. The former `constraints/ci.txt` has been removed after its CI consumers migrated; the generic detector for that path remains available to inspected projects. Isolated builds use the separately pinned setuptools in `constraints/build.txt`; this is outside the project lock and must be reviewed and audited separately.
