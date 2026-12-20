@@ -1,0 +1,20 @@
+digraph xray {
+  graph [rankdir=LR, bgcolor="#05050D", pad="0.35", nodesep="0.38", ranksep="0.55", fontname="DejaVu Sans", label="XRAY | system context", labelloc=t, fontsize=18, fontcolor="#E2E8F0"];
+  node [shape=box, style="rounded,filled", color="#8BE9FD", fillcolor="#111827", fontcolor="#E2E8F0", fontname="DejaVu Sans", margin="0.18,0.12"];
+  edge [color="#A78BFA", fontcolor="#E2E8F0", fontname="DejaVu Sans", fontsize=10];
+  local [label="Local directory"];
+  file [label="Local file"];
+  remote [label="HTTPS Git repository\ndefault branch"];
+  rpm [label="RPM file or\ninstalled RPM database"];
+  archive [label="Temporary Git clone\nand bounded archive"];
+  scan [label="scan\nsource evidence"];
+  inspect [label="inspect\nengineering evidence"];
+  map [label="map\nlocal project views"];
+  rpmcmd [label="rpm\nmetadata and scriptlet text"];
+  output [label="Terminal / JSON report\nmap: terminal only"];
+  local -> scan; local -> inspect; local -> map; file -> scan;
+  remote -> archive [label="non-interactive"];
+  archive -> scan [label="materialized files"];
+  rpm -> rpmcmd [label="rpm query"];
+  scan -> output; inspect -> output; map -> output; rpmcmd -> output;
+}

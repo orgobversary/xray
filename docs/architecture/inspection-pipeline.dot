@@ -1,0 +1,17 @@
+digraph inspection {
+  graph [rankdir=LR, bgcolor="#05050D", pad="0.35", nodesep="0.35", ranksep="0.55", fontname="DejaVu Sans", label="Engineering inspection | evidence collection", labelloc=t, fontsize=18, fontcolor="#E2E8F0"];
+  node [shape=box, style="rounded,filled", color="#8BE9FD", fillcolor="#111827", fontcolor="#E2E8F0", fontname="DejaVu Sans", margin="0.18,0.12"];
+  edge [color="#A78BFA", fontcolor="#E2E8F0", fontname="DejaVu Sans", fontsize=10];
+  root [label="Local directory"];
+  inventory [label="Bounded inventory\nexclusions and warnings"];
+  path [label="Paths / filenames\nworkflows, lockfiles, others"];
+  toml [label="Root pyproject.toml\nparsed declarations"];
+  source [label="Python comments\nSPDX tokens"];
+  json [label="JSON markers\nSBOM / provenance"];
+  registry [label="Bundled registry\nengineering.toml"];
+  findings [label="Findings\ndomain, observation, path, key,\nmethod, limitation"];
+  root -> inventory;
+  inventory -> path; inventory -> toml; inventory -> source; inventory -> json;
+  path -> findings; toml -> findings; source -> findings; json -> findings;
+  registry -> findings [label="rules and limitations"];
+}
