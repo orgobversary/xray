@@ -132,7 +132,7 @@ Run `code-xray map .` (or `python3 code_xray.py map .` from a checkout) for a co
 
 Groups reuse the scan's filename and folder heuristics. They do not establish what code does or show relationships between components. The map uses the existing inventory exclusions and limits: generated directories, common credential names, lockfiles and symlinks are skipped; `.gitignore` is not interpreted. Oversized or otherwise unreadable content can still have an inventoried path; warnings identify incomplete inspection. This command reads files within the existing limits but never executes them. It is a terminal view, not a graph or a JSON report.
 
-For more detail, use `code-xray map . --group tests` to list up to 20 sorted paths from one group, or add `--all` to list all inventoried paths in it. Available group names are shown in `code-xray map --help`. The overview's `--limit` applies only without `--group`; `--all` requires a group. Counts and paths still reflect the same exclusions and inspection limits.
+For more detail, use `code-xray map . --group tests` to list up to 20 sorted paths from one group, or add `--all` to list all inventoried paths in it. Available group names are shown in `code-xray map --help`. Use `code-xray map . --view folders` for an indented folder tree and recursive inventoried-file counts; root files are counted separately. This view shows up to 20 folders, or all inventoried folders with `--all`. Empty folders do not appear. The overview's `--limit` applies only to the overview; `--all` requires a group or folder view, and group and folder views cannot be combined. Counts and paths reflect the same exclusions and inspection limits.
 
 ## Engineering inspection
 
