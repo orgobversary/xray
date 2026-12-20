@@ -14,6 +14,7 @@ unset PYTHONPATH
 printf 'def hello():\n    return 42\n' > demo/example.py
 printf '[tool.ruff]\n' > demo/pyproject.toml
 python "$root/code_xray.py" inspect demo --json -o engineering.json
+python "$root/code_xray.py" map demo > expected.map
 python -c 'import json; assert any(r["key"] == "tool.ruff" for r in json.load(open("engineering.json"))["findings"])'
 python "$root/code_xray.py" scan demo --json -o expected.json
 check_refusal() {
@@ -34,6 +35,8 @@ for kind in direct rebuilt; do
         test "$GITHUB_REF_NAME" = "v$version"
     fi
     "$kind/env/bin/code-xray" --help > /dev/null
+    "$kind/env/bin/code-xray" map demo > "$kind.map"
+    cmp expected.map "$kind.map"
     "$kind/env/bin/code-xray" scan demo --json > "$kind.json"
     cmp expected.json "$kind.json"
     "$kind/env/bin/code-xray" inspect demo --json > "$kind.engineering.json"

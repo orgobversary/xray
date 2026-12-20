@@ -1016,6 +1016,46 @@ def positive(value):
     return value
 
 
+def map_limit(value):
+    value = positive(value)
+    if value > 5:
+        raise argparse.ArgumentTypeError("must be between 1 and 5")
+    return value
+
+
+def project_map(target, max_files, max_bytes, exclude, limit):
+    root = Path(target).expanduser()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("map requires a local directory")
+    root = root.resolve()
+    report: dict[str, Any] = {"files": [], "warnings": []}
+    for _row, _text in inventory(root, max_files, max_bytes, exclude, report):
+        pass
+    groups: dict[str, list[str]] = {}
+    for row in report["files"]:
+        groups.setdefault(row["role"], []).append(row["path"])
+    lines = [f"Project map · {safe_text(root)}"]
+    if not groups:
+        lines.append("No files found.")
+    for name, paths in sorted(groups.items()):
+        paths.sort()
+        lines.append(f"\n{name} ({len(paths)})")
+        lines.extend(f"  {safe_text(path)}" for path in paths[:limit])
+        if len(paths) > limit:
+            lines.append(f"  +{len(paths) - limit} more")
+    for warning in report["warnings"]:
+        if warning != "Some content was skipped; see summary.skipped_content":
+            lines.append("Warning: " + safe_text(warning))
+    skipped = report["summary"]["skipped_content"]
+    for reason, count in sorted(skipped.items()):
+        if reason != "excluded":
+            lines.append(
+                f"Warning: {count} file(s) skipped content ({reason.replace('_', ' ')})"
+            )
+    lines.append("\nGroups are inferred from file and folder names.")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
@@ -1045,7 +1085,19 @@ def main(argv=None):
         "inspect", help="Inspect engineering declarations in a local checkout"
     )
     inspect.add_argument("target", nargs="?", default=".")
-    for command in (source, inspect):
+    mapping = sub.add_parser(
+        "map",
+        help="Show likely file groups in a local project",
+        description="Group inventoried files by filename and folder heuristics; no relationships are inferred. Example: code-xray map . --limit 3 --exclude vendor",
+    )
+    mapping.add_argument("target", nargs="?", default=".")
+    mapping.add_argument(
+        "--limit",
+        type=map_limit,
+        default=5,
+        help="example paths per group (1–5; default: 5)",
+    )
+    for command in (source, inspect, mapping):
         command.add_argument("--max-files", type=positive, default=5000)
         command.add_argument(
             "--max-bytes",
@@ -1081,6 +1133,17 @@ def main(argv=None):
         )
     args = parser.parse_args(argv)
     try:
+        if args.action == "map":
+            print(
+                project_map(
+                    args.target,
+                    args.max_files,
+                    args.max_bytes,
+                    args.exclude,
+                    args.limit,
+                )
+            )
+            return 0
         if args.action == "rpm":
             result = rpm_report(args.target, args.installed)
         elif args.action == "inspect":
