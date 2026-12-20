@@ -126,6 +126,12 @@ Tests use temporary fixtures and mock RPM queries; the script also works as an i
 
 For local checks and release verification see [Contributing](CONTRIBUTING.md). Report handling and remote inspection limits are in [Security](SECURITY.md). Planned analysis features are in the [roadmap](ROADMAP.md).
 
+## Project map
+
+Run `code-xray map .` (or `python3 code_xray.py map .` from a checkout) for a compact view of likely file groups. Supply another local directory in place of `.`. Counts cover inventoried files and each group shows up to five paths in sorted order; `--limit 3` shows fewer examples. For example, `code-xray map . --limit 3 --exclude vendor --max-files 1000 --max-bytes 65536` adds a directory exclusion and changes the inspection limits.
+
+Groups reuse the scan's filename and folder heuristics. They do not establish what code does or show relationships between components. The map uses the existing inventory exclusions and limits: generated directories, common credential names, lockfiles and symlinks are skipped; `.gitignore` is not interpreted. Oversized or otherwise unreadable content can still have an inventoried path; warnings identify incomplete inspection. This command reads files within the existing limits but never executes them. It is a terminal view, not a graph or a JSON report.
+
 ## Engineering inspection
 
 Run `code-xray inspect .` for a local checkout overview or `code-xray inspect . --json` for the versioned engineering report. From a source checkout use `python code_xray.py inspect .`; the bundled `xray_registry` directory supplies the detection rules. Existing standalone `scan` and `rpm` commands still run from the single script.

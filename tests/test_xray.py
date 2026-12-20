@@ -26,6 +26,62 @@ class XrayTests(unittest.TestCase):
         p.write_text(text)
         return p
 
+    def test_map_groups_counts_order_and_options(self):
+        for name in (
+            "tests/test_z.py",
+            "tests/test_a.py",
+            "tests/test_b.py",
+            "docs/guide.md",
+            "main.py",
+        ):
+            self.write(name, "x")
+        self.write("hidden/test_skip.py", "x")
+        (self.root / "tests" / "test_link.py").symlink_to(self.root / "main.py")
+        output = x.project_map(self.root, 5000, 100, ["hidden"], 2)
+        self.assertIn(
+            "Tests (3)\n  tests/test_a.py\n  tests/test_b.py\n  +1 more", output
+        )
+        self.assertIn("Documentation (1)\n  docs/guide.md", output)
+        self.assertIn("Entry candidate (1)\n  main.py", output)
+        self.assertNotIn("test_skip", output)
+        self.assertNotIn("test_link", output)
+        self.assertEqual(output, x.project_map(self.root, 5000, 100, ["hidden"], 2))
+        self.assertTrue(
+            output.endswith("Groups are inferred from file and folder names.")
+        )
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.assertEqual(
+                x.main(
+                    [
+                        "map",
+                        str(self.root),
+                        "--limit",
+                        "1",
+                        "--exclude",
+                        "hidden",
+                        "--max-files",
+                        "2",
+                        "--max-bytes",
+                        "1",
+                    ]
+                ),
+                0,
+            )
+        self.assertIn("File limit reached (2)", stream.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            x.main(["map", str(self.root), "--limit", "6"])
+
+    def test_map_empty_size_and_terminal_controls(self):
+        self.assertIn("No files found.", x.project_map(self.root, 100, 10, [], 5))
+        self.write("test_\x1b[31m.py", "0123456789")
+        output = x.project_map(self.root, 100, 2, [], 5)
+        self.assertIn("Tests (1)", output)
+        self.assertIn("oversize", output)
+        self.assertNotIn("\x1b", output)
+        with self.assertRaises(ValueError):
+            x.project_map(self.root / "missing", 100, 2, [], 5)
+
     def test_provenance_markers_and_limits(self):
         statement = {
             "_type": "https://in-toto.io/Statement/v1",
