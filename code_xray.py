@@ -1039,7 +1039,7 @@ MAP_GROUPS = {
 
 
 def project_map(
-    target, max_files, max_bytes, exclude, limit, group=None, show_all=False
+    target, max_files, max_bytes, exclude, limit, group=None, show_all=False, view=None
 ):
     root = Path(target).expanduser()
     if root.is_symlink() or not root.is_dir():
@@ -1052,7 +1052,27 @@ def project_map(
     for row in report["files"]:
         groups.setdefault(row["role"], []).append(row["path"])
     lines = [f"Project map · {safe_text(root)}"]
-    if group:
+    if view == "folders":
+        counts: Counter[tuple[str, ...]] = Counter()
+        root_files = 0
+        for row in report["files"]:
+            parts = Path(row["path"]).parts[:-1]
+            if not parts:
+                root_files += 1
+            for depth in range(1, len(parts) + 1):
+                counts[parts[:depth]] += 1
+        folders = sorted(counts)
+        shown = len(folders) if show_all else min(len(folders), 20)
+        lines.append(f"\nRoot files: {root_files}")
+        if not folders:
+            lines.append("No inventoried folders.")
+        for parts in folders[:shown]:
+            lines.append(
+                f"{'  ' * len(parts)}{safe_text(parts[-1])}/ ({counts[parts]})"
+            )
+        if len(folders) > shown:
+            lines.append(f"  +{len(folders) - shown} more folders (use --all)")
+    elif group:
         name = MAP_GROUPS[group]
         paths = sorted(groups.get(name, []))
         lines.append(f"\n{name} ({len(paths)})")
@@ -1080,7 +1100,10 @@ def project_map(
             lines.append(
                 f"Warning: {count} file(s) skipped content ({reason.replace('_', ' ')})"
             )
-    lines.append("\nGroups are inferred from file and folder names.")
+    if view == "folders":
+        lines.append("\nFolder counts include inventoried files in subfolders.")
+    else:
+        lines.append("\nGroups are inferred from file and folder names.")
     return "\n".join(lines)
 
 
@@ -1129,7 +1152,10 @@ def main(argv=None):
         "--group", choices=MAP_GROUPS, help="show paths in one inferred group"
     )
     mapping.add_argument(
-        "--all", action="store_true", help="show all paths in the selected group"
+        "--view", choices=("folders",), help="show an inventoried folder tree"
+    )
+    mapping.add_argument(
+        "--all", action="store_true", help="show all rows in a detail view"
     )
     for command in (source, inspect, mapping):
         command.add_argument("--max-files", type=positive, default=5000)
@@ -1167,9 +1193,11 @@ def main(argv=None):
         )
     args = parser.parse_args(argv)
     if args.action == "map":
-        if args.all and not args.group:
-            mapping.error("--all requires --group")
-        if args.group and args.limit is not None:
+        if args.group and args.view:
+            mapping.error("--group and --view cannot be combined")
+        if args.all and not (args.group or args.view):
+            mapping.error("--all requires --group or --view folders")
+        if (args.group or args.view) and args.limit is not None:
             mapping.error("--limit applies only to the overview")
     try:
         if args.action == "map":
@@ -1182,6 +1210,7 @@ def main(argv=None):
                     args.limit if args.limit is not None else 5,
                     args.group,
                     args.all,
+                    args.view,
                 )
             )
             return 0

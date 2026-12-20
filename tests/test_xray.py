@@ -139,6 +139,58 @@ class XrayTests(unittest.TestCase):
             ):
                 x.main(["map", str(self.root), *flags])
 
+    def test_map_folder_view_counts_exclusions_and_empty(self):
+        empty = x.project_map(self.root, 5000, 100, [], 5, view="folders")
+        self.assertIn("Root files: 0\nNo inventoried folders.", empty)
+        self.write("root.py", "x")
+        self.write("a/one.py", "x")
+        self.write("a/sub/two.py", "large")
+        self.write("b/three.py", "x")
+        self.write("excluded/no.py", "x")
+        (self.root / "link").symlink_to(self.root / "a", target_is_directory=True)
+        output = x.project_map(self.root, 5000, 2, ["excluded"], 5, view="folders")
+        self.assertIn("Root files: 1\n  a/ (2)\n    sub/ (1)\n  b/ (1)", output)
+        self.assertNotIn("excluded/", output)
+        self.assertNotIn("link/", output)
+        self.assertIn("oversize", output)
+        self.assertTrue(
+            output.endswith("Folder counts include inventoried files in subfolders.")
+        )
+        self.assertEqual(
+            output, x.project_map(self.root, 5000, 2, ["excluded"], 5, view="folders")
+        )
+        self.assertIn(
+            "File limit reached",
+            x.project_map(self.root, 1, 100, [], 5, view="folders"),
+        )
+
+    def test_map_folder_view_truncation_and_cli(self):
+        for i in reversed(range(25)):
+            self.write(f"dir_{i:02}/file.py", "x")
+        self.write("dir_\x1b[31m/file.py", "x")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(x.main(["map", str(self.root), "--view", "folders"]), 0)
+        self.assertIn("+6 more folders (use --all)", output.getvalue())
+        expanded = io.StringIO()
+        with contextlib.redirect_stdout(expanded):
+            self.assertEqual(
+                x.main(["map", str(self.root), "--view", "folders", "--all"]), 0
+            )
+        self.assertIn("dir_24/ (1)", expanded.getvalue())
+        self.assertNotIn("\x1b", expanded.getvalue())
+        self.assertNotIn("more folders", expanded.getvalue())
+        for flags in (
+            ["--view", "folders", "--group", "tests"],
+            ["--view", "folders", "--limit", "2"],
+            ["--view", "unknown"],
+        ):
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                x.main(["map", str(self.root), *flags])
+
     def test_provenance_markers_and_limits(self):
         statement = {
             "_type": "https://in-toto.io/Statement/v1",

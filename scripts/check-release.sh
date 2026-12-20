@@ -16,6 +16,7 @@ printf '[tool.ruff]\n' > demo/pyproject.toml
 python "$root/code_xray.py" inspect demo --json -o engineering.json
 python "$root/code_xray.py" map demo > expected.map
 python "$root/code_xray.py" map demo --group manifest --all > expected-group.map
+python "$root/code_xray.py" map demo --view folders --all > expected-folders.map
 python -c 'import json; assert any(r["key"] == "tool.ruff" for r in json.load(open("engineering.json"))["findings"])'
 python "$root/code_xray.py" scan demo --json -o expected.json
 check_refusal() {
@@ -40,6 +41,8 @@ for kind in direct rebuilt; do
     cmp expected.map "$kind.map"
     "$kind/env/bin/code-xray" map demo --group manifest --all > "$kind.group.map"
     cmp expected-group.map "$kind.group.map"
+    "$kind/env/bin/code-xray" map demo --view folders --all > "$kind.folders.map"
+    cmp expected-folders.map "$kind.folders.map"
     "$kind/env/bin/code-xray" scan demo --json > "$kind.json"
     cmp expected.json "$kind.json"
     "$kind/env/bin/code-xray" inspect demo --json > "$kind.engineering.json"
