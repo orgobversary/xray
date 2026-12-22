@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -791,6 +792,257 @@ class XrayTests(unittest.TestCase):
             for call in run.call_args_list:
                 self.assertEqual(call.args[0][:2], ["rpm", "-q"])
                 self.assertNotIn("-i", call.args[0])
+
+    def test_color_detection_and_overrides(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+
+        tty = Terminal()
+        redirected = io.StringIO()
+        with patch.dict(os.environ, {"TERM": "xterm-256color"}, clear=True):
+            self.assertTrue(x.color_enabled("auto", tty))
+            self.assertFalse(x.color_enabled("auto", redirected))
+            self.assertTrue(x.color_enabled("always", redirected))
+            self.assertFalse(x.color_enabled("never", tty))
+        with patch.dict(os.environ, {"TERM": "dumb"}, clear=True):
+            self.assertFalse(x.color_enabled("auto", tty))
+            self.assertTrue(x.color_enabled("always", tty))
+        with patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}, clear=True):
+            self.assertFalse(x.color_enabled("auto", tty))
+            self.assertTrue(x.color_enabled("always", tty))
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(x.color_enabled("auto", tty))
+
+    def test_color_auto_cli_and_no_color_environment(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+
+        self.write("main.py", "import os\n")
+        for env, expected in (
+            ({"TERM": "xterm"}, True),
+            ({"TERM": "dumb"}, False),
+            ({"TERM": "xterm", "NO_COLOR": "1"}, False),
+        ):
+            with patch.dict(os.environ, env, clear=True):
+                out = Terminal()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(
+                        x.main(["map", str(self.root), "--color", "auto"]), 0
+                    )
+                self.assertEqual("\x1b[" in out.getvalue(), expected)
+                redirected = io.StringIO()
+                with contextlib.redirect_stdout(redirected):
+                    self.assertEqual(x.main(["map", str(self.root)]), 0)
+                self.assertNotIn("\x1b", redirected.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            x.main(["map", str(self.root), "--color", "invalid"])
+
+    def test_color_modes_match_plain_and_highlight_imports(self):
+        self.write("app.py", "import os\nfrom .models import Thing, Other\n")
+        self.write("evil\x1b[31m.py", "import sys\n")
+        ansi = re.compile(r"\x1b\[[0-9;]*m")
+
+        def output(args):
+            stream = io.StringIO()
+            with contextlib.redirect_stdout(stream):
+                self.assertEqual(x.main(args), 0)
+            return stream.getvalue()
+
+        for args in (
+            ["map", str(self.root)],
+            ["map", str(self.root), "--view", "imports"],
+            ["map", str(self.root), "--view", "folders"],
+            ["scan", str(self.root), "--section", "imports"],
+            ["inspect", str(self.root)],
+        ):
+            plain = output([*args, "--color", "never"])
+            colored = output([*args, "--color", "always"])
+            self.assertIn("\x1b[", colored)
+            stripped = ansi.sub("", colored)
+            self.assertEqual(plain, stripped)
+            self.assertNotIn("\x1b", stripped)
+        imports = output(
+            ["map", str(self.root), "--view", "imports", "--color", "always"]
+        )
+        self.assertIn("\x1b[36mfrom\x1b[0m", imports)
+        self.assertIn("\x1b[32m.models\x1b[0m", imports)
+        self.assertIn("\x1b[32mThing, Other\x1b[0m", imports)
+        self.assertIn("\x1b[90m2\x1b[0m", imports)
+
+    def test_color_argument_errors_preserve_status_and_honor_stderr(self):
+        for flag in (["--color", "always"], ["--color=always"]):
+            err = io.StringIO()
+            with (
+                contextlib.redirect_stderr(err),
+                self.assertRaises(SystemExit) as result,
+            ):
+                x.main(["map", str(self.root), "--all", *flag])
+            self.assertEqual(result.exception.code, 2)
+            self.assertIn("\x1b[31m", err.getvalue())
+            self.assertIn("--all requires --group or --view", err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as result:
+            x.main(["map", str(self.root), "--all", "--color", "never"])
+        self.assertEqual(result.exception.code, 2)
+        self.assertNotIn("\x1b", err.getvalue())
+        self.assertEqual(x.requested_color(["map", "--", "--color=always"]), "auto")
+
+    def test_color_rpm_sanitizes_untrusted_metadata_and_aligns(self):
+        report = {
+            "kind": "rpm",
+            "source": "bad\x1b]0;title\x07.rpm",
+            "metadata": {"name": "bad\x1b[31mname", "summary": "sample"},
+            "requires": ["need\x1b[2J"],
+            "provides": [],
+            "files": ["/usr/bin/a"],
+            "scriptlets": "echo\x1b]0;bad\x07",
+            "limitations": ["local only"],
+            "warnings": ["bad\x1b[31m warning"],
+        }
+        plain = x.render(report, "overview", 20)
+        styled = x.TerminalStyle(True).format(
+            plain, report["warnings"], report["limitations"]
+        )
+        stripped = re.sub(r"\x1b\[[0-9;]*m", "", styled)
+        self.assertEqual(plain, stripped)
+        self.assertNotIn("\x1b", stripped)
+        self.assertIn("\x1b[1;36mField", styled)
+        self.assertIn("\x1b[33mNote:", styled)
+        with patch.object(x, "rpm_report", return_value=report):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(x.main(["rpm", "fake.rpm", "--color", "always"]), 0)
+            self.assertEqual(
+                re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue()), plain + "\n"
+            )
+
+    def test_color_json_saved_reports_and_stderr(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+
+        self.write("main.py", "import os\n")
+        for action in ("scan", "inspect"):
+            stream = io.StringIO()
+            with contextlib.redirect_stdout(stream):
+                self.assertEqual(
+                    x.main([action, str(self.root), "--json", "--color", "always"]), 0
+                )
+            self.assertNotIn("\x1b", stream.getvalue())
+            json.loads(stream.getvalue())
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "report.txt"
+            self.assertEqual(
+                x.main(
+                    ["scan", str(self.root), "--color", "always", "-o", str(output)]
+                ),
+                0,
+            )
+            self.assertNotIn("\x1b", output.read_text())
+            json_output = Path(tmp) / "report.json"
+            self.assertEqual(
+                x.main(
+                    [
+                        "inspect",
+                        str(self.root),
+                        "--json",
+                        "--color",
+                        "always",
+                        "-o",
+                        str(json_output),
+                    ]
+                ),
+                0,
+            )
+            self.assertNotIn("\x1b", json_output.read_text())
+            json.loads(json_output.read_text())
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(
+                    x.main(
+                        ["scan", str(self.root), "--color", "never", "-o", str(output)]
+                    ),
+                    1,
+                )
+            self.assertIn("code-xray:", err.getvalue())
+            self.assertNotIn("\x1b", err.getvalue())
+        with patch.dict(os.environ, {"TERM": "xterm"}, clear=True):
+            out, err = io.StringIO(), Terminal()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(x.main(["map", str(self.root / "missing")]), 1)
+            self.assertIn("\x1b[31mcode-xray:", err.getvalue())
+            self.assertEqual(out.getvalue(), "")
+            out, err = Terminal(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(x.main(["map", str(self.root / "missing")]), 1)
+            self.assertNotIn("\x1b", err.getvalue())
+
+    def test_color_rpm_json_and_saved_output_remain_plain(self):
+        report = {
+            "kind": "rpm",
+            "source": "fake.rpm",
+            "metadata": {"name": "hello"},
+            "requires": [],
+            "provides": [],
+            "files": [],
+            "scriptlets": "",
+            "limitations": ["local only"],
+            "warnings": [],
+        }
+        with patch.object(x, "rpm_report", return_value=report):
+            for mode in ("auto", "always", "never"):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(
+                        x.main(["rpm", "fake.rpm", "--json", "--color", mode]), 0
+                    )
+                self.assertEqual(json.loads(out.getvalue()), report)
+                self.assertNotIn("\x1b", out.getvalue())
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "rpm.txt"
+                self.assertEqual(
+                    x.main(["rpm", "fake.rpm", "--color", "always", "-o", str(path)]), 0
+                )
+                self.assertNotIn("\x1b", path.read_text())
+                self.assertEqual(
+                    path.read_text(), x.render(report, "overview", 20) + "\n"
+                )
+
+    def test_color_errors_neutralize_terminal_controls(self):
+        with patch.object(
+            x, "rpm_report", side_effect=ValueError("bad\x1b]0;title\x07")
+        ):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(x.main(["rpm", "fake.rpm", "--color", "always"]), 1)
+        text = err.getvalue()
+        self.assertTrue(text.startswith("\x1b[31mcode-xray:"))
+        clean = re.sub(r"\x1b\[[0-9;]*m", "", text)
+        self.assertNotIn("\x1b", clean)
+        self.assertIn("bad", clean)
+
+    def test_color_empty_report_and_warnings(self):
+        plain = io.StringIO()
+        colored = io.StringIO()
+        with contextlib.redirect_stdout(plain):
+            self.assertEqual(x.main(["map", str(self.root), "--color", "never"]), 0)
+        with contextlib.redirect_stdout(colored):
+            self.assertEqual(x.main(["map", str(self.root), "--color", "always"]), 0)
+        self.assertIn("No files found.", colored.getvalue())
+        self.assertEqual(
+            re.sub(r"\x1b\[[0-9;]*m", "", colored.getvalue()), plain.getvalue()
+        )
+        self.write("oversize.py", "import os\n" * 100)
+        colored = io.StringIO()
+        with contextlib.redirect_stdout(colored):
+            self.assertEqual(
+                x.main(
+                    ["map", str(self.root), "--max-bytes", "1", "--color", "always"]
+                ),
+                0,
+            )
+        self.assertIn("\x1b[33mWarning:", colored.getvalue())
 
     def test_terminal_controls_removed(self):
         self.assertNotIn("\x1b", x.safe_text("bad\x1b[2J"))

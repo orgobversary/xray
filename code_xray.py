@@ -890,6 +890,156 @@ def safe_text(value):
     return "".join(c if c.isprintable() else " " for c in str(value))
 
 
+class TerminalStyle:
+    """Apply trusted SGR sequences to already rendered, sanitized text."""
+
+    CODES = {
+        "title": "1;35",
+        "heading": "36",
+        "header": "1;36",
+        "symbol": "32",
+        "accent": "90",
+        "warning": "33",
+        "error": "31",
+        "note": "90",
+    }
+
+    def __init__(self, enabled=False):
+        self.enabled = enabled
+
+    def paint(self, role, value):
+        value = safe_text(value)
+        if not self.enabled or not value.strip():
+            return value
+        return f"\x1b[{self.CODES[role]}m{value}\x1b[0m"
+
+    def heading(self, line):
+        match = re.fullmatch(r"(.*?)( \([0-9]+\))", line)
+        if match:
+            return self.paint("heading", match[1]) + self.paint("accent", match[2])
+        return self.paint("heading", line)
+
+    def import_line(self, line):
+        match = re.fullmatch(r"(  )(.+):(\d+)(  )(.*)", line)
+        if not match:
+            return None
+        indent, path, number, spaces, declaration = match.groups()
+        prefix = indent + path + ":" + self.paint("accent", number) + spaces
+        if declaration.startswith("imports "):
+            return (
+                prefix
+                + self.paint("heading", "imports")
+                + " "
+                + self.paint("symbol", declaration[len("imports ") :])
+            )
+        parts = re.fullmatch(r"from (.*?) import (.*)", declaration)
+        if parts:
+            return (
+                prefix
+                + self.paint("heading", "from")
+                + " "
+                + self.paint("symbol", parts[1])
+                + " "
+                + self.paint("heading", "import")
+                + " "
+                + self.paint("symbol", parts[2])
+            )
+        return None
+
+    def references(self, line):
+        return re.sub(
+            r"(?<=:)([0-9]+)(?=\]|\s|$)",
+            lambda match: self.paint("accent", match[0]),
+            line,
+        )
+
+    def format(self, text, warnings=(), limitations=()):
+        if not self.enabled:
+            return text
+        warning_lines = {safe_text(item) for item in warnings}
+        limitation_lines = {safe_text(item) for item in limitations}
+        section_names = set(MAP_GROUPS.values()) | {
+            "Python imports",
+            "Requires",
+            "Provides",
+            "Files",
+            "File roles · inferred",
+            "Entry points · evidence",
+            "Declared commands · never executed",
+            "Dependencies · declared",
+            "Imports",
+            "Python symbols · AST",
+            "Python calls · unresolved targets",
+            "Integration clues · text matches",
+        }
+        output = []
+        symbol_table = False
+        table_rows = False
+        for raw in text.split("\n"):
+            line = safe_text(raw)
+            if line.startswith(("Code X-Ray ", "Project map · ")):
+                output.append(self.paint("title", line))
+            elif (
+                line.startswith("Warning:")
+                or line in warning_lines
+                or (line.startswith("Note: ") and line[6:] in warning_lines)
+            ):
+                output.append(self.paint("warning", line))
+            elif (
+                line.startswith("Note: ")
+                or line in limitation_lines
+                or line
+                in {
+                    "Groups are inferred from file and folder names.",
+                    "Folder counts include inventoried files in subfolders.",
+                    "Python AST declarations; imports are not resolved or confirmed to run.",
+                }
+            ):
+                output.append(self.paint("note", line))
+            elif line.startswith(("What  ", "Field  ")):
+                table_rows = True
+                output.append(self.paint("header", line))
+            elif line and set(line.replace(" ", "")) == {"─"}:
+                output.append(line)
+            elif (
+                line.startswith("Engineering findings:")
+                or line.startswith("Root files:")
+                or line == "Scriptlets (text only)"
+            ):
+                output.append(self.heading(line))
+            elif any(line.startswith(name + " (") for name in section_names):
+                symbol_table = line.startswith(("Imports (", "Python symbols · AST ("))
+                table_rows = False
+                output.append(self.heading(line))
+            elif (highlighted := self.import_line(line)) is not None:
+                output.append(highlighted)
+            elif table_rows and symbol_table and line and not line.startswith("…"):
+                first = line[:24]
+                visible = first.rstrip()
+                output.append(
+                    self.paint("symbol", visible)
+                    + first[len(visible) :]
+                    + self.references(line[24:])
+                )
+            else:
+                if not line:
+                    table_rows = False
+                output.append(self.references(line))
+        return "\n".join(output)
+
+
+def color_enabled(mode, stream):
+    if mode == "always":
+        return True
+    if mode == "never":
+        return False
+    return (
+        "NO_COLOR" not in os.environ
+        and os.environ.get("TERM", "") not in ("", "dumb")
+        and stream.isatty()
+    )
+
+
 def table(headers, rows):
     widths = [24 if i == 0 else 58 for i in range(len(headers))]
     output = [
@@ -1145,8 +1295,34 @@ def project_map(
     return "\n".join(lines)
 
 
+def requested_color(arguments):
+    """Find an explicit mode even when argparse cannot complete parsing."""
+    mode = "auto"
+    for index, argument in enumerate(arguments):
+        if argument == "--":
+            break
+        if argument.startswith("--color="):
+            value = argument.partition("=")[2]
+        elif argument == "--color" and index + 1 < len(arguments):
+            value = arguments[index + 1]
+        else:
+            continue
+        if value in ("auto", "always", "never"):
+            mode = value
+    return mode
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    arguments = list(sys.argv[1:] if argv is None else argv)
+
+    class Parser(argparse.ArgumentParser):
+        def error(self, message):
+            self.print_usage(sys.stderr)
+            error = f"{self.prog}: error: {safe_text(message)}"
+            style = TerminalStyle(color_enabled(requested_color(arguments), sys.stderr))
+            self.exit(2, style.paint("error", error) + "\n")
+
+    parser = Parser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="action", required=True)
     source = sub.add_parser(
@@ -1231,7 +1407,14 @@ def main(argv=None):
             type=Path,
             help="write report, refuse an existing output file",
         )
-    args = parser.parse_args(argv)
+    for command in (source, inspect, mapping, package):
+        command.add_argument(
+            "--color",
+            choices=("auto", "always", "never"),
+            default="auto",
+            help="terminal colors: auto, always, or never (default: auto)",
+        )
+    args = parser.parse_args(arguments)
     if args.action == "map":
         if args.group and args.view:
             mapping.error("--group and --view cannot be combined")
@@ -1241,18 +1424,17 @@ def main(argv=None):
             mapping.error("--limit applies only to the overview")
     try:
         if args.action == "map":
-            print(
-                project_map(
-                    args.target,
-                    args.max_files,
-                    args.max_bytes,
-                    args.exclude,
-                    args.limit if args.limit is not None else 5,
-                    args.group,
-                    args.all,
-                    args.view,
-                )
+            output = project_map(
+                args.target,
+                args.max_files,
+                args.max_bytes,
+                args.exclude,
+                args.limit if args.limit is not None else 5,
+                args.group,
+                args.all,
+                args.view,
             )
+            print(TerminalStyle(color_enabled(args.color, sys.stdout)).format(output))
             return 0
         if args.action == "rpm":
             result = rpm_report(args.target, args.installed)
@@ -1273,10 +1455,20 @@ def main(argv=None):
             with args.output.expanduser().open("x", encoding="utf-8") as handle:
                 handle.write(output + "\n")
         else:
+            if not args.json:
+                output = TerminalStyle(color_enabled(args.color, sys.stdout)).format(
+                    output, result.get("warnings", ()), result.get("limitations", ())
+                )
             print(output)
         return 0
     except (ValueError, OSError, subprocess.TimeoutExpired, tarfile.TarError) as exc:
-        print(f"code-xray: {safe_text(exc)}", file=sys.stderr)
+        message = f"code-xray: {safe_text(exc)}"
+        print(
+            TerminalStyle(color_enabled(args.color, sys.stderr)).paint(
+                "error", message
+            ),
+            file=sys.stderr,
+        )
         return 1
 
 
