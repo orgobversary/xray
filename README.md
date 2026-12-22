@@ -19,8 +19,10 @@
 ```bash
 git clone https://github.com/orgobversary/xray.git
 cd xray
-python3 code_xray.py scan https://github.com/orgobversary/robinshood.git
+python3 code_xray.py scan https://github.com/orgobversary/robinshood.git --section entries
 ```
+
+![XRAY scanning Robinshood for Python entry points](docs/assets/demos/robinshood.gif)
 
 ## Capabilities
 

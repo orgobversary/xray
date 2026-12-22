@@ -1,6 +1,16 @@
 # Regenerating the terminal recordings
 
-The four GIFs in `docs/assets/demos/` are generated from the checked-in `.tape` files with [Charm VHS](https://github.com/charmbracelet/vhs). They show the current XRAY CLI inspecting a synthetic project created by `render.sh`; no target code is imported or executed. VHS is a documentation tool and is not an XRAY runtime dependency.
+## README demo
+
+Run from the XRAY root with Python 3.11+, Git, [VHS](https://github.com/charmbracelet/vhs), FFmpeg and JetBrains Mono. The recording scans Robinshood’s public default branch, so results can change.
+
+```bash
+vhs docs/demos/robinshood.tape
+```
+
+## Fixture recordings
+
+The four fixture GIFs in `docs/assets/demos/` are generated from the checked-in `.tape` files with [Charm VHS](https://github.com/charmbracelet/vhs). They show the current XRAY CLI inspecting a synthetic project created by `render.sh`; no target code is imported or executed. VHS is a documentation tool and is not an XRAY runtime dependency.
 
 From the repository root, install or make available Python 3.11+, Bash, VHS, `ttyd`, FFmpeg, a Chromium-compatible browser, `sed`, `fold`, and the Liberation Mono font. This set was rendered with VHS 0.12.1, ttyd 1.7.7, FFmpeg 9.0.3, and Chromium 159. Tool and font versions can affect timing, layout, and binary output; reproducibility here means the same fixture and CLI behavior, not byte-identical GIFs.
 
