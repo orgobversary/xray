@@ -12,22 +12,14 @@
 
 **Read-only source, engineering, and RPM inspection.** Find evidence for navigating an unfamiliar project without executing its code. XRAY is a Python 3.11+ CLI with no runtime dependencies, AI service, API key, or server.
 
-[Quickstart](#quickstart) · [Usage](#usage) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
+[Quickstart](#quickstart) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
 
 ## Quickstart
 
 ```bash
 git clone https://github.com/orgobversary/xray.git
 cd xray
-python3 code_xray.py --help
-```
-
-## Usage
-
-```bash
-python3 code_xray.py scan .
-python3 code_xray.py inspect .
-python3 code_xray.py map . --view imports
+python3 code_xray.py scan https://github.com/orgobversary/robinshood.git
 ```
 
 ## Capabilities
@@ -38,19 +30,6 @@ python3 code_xray.py map . --view imports
 | `inspect`: local directory | Engineering declarations, lockfile paths, SPDX declarations, and selected SBOM and provenance markers. Findings do not verify hosted settings, signatures, authenticity, or publication. |
 | `rpm`: RPM file or installed package | Metadata, requirements, payload paths, and scriptlet text. Requires the system `rpm` command; does not install packages or run scriptlets. |
 | `map`: local directory | Role groups, folders, and Python imports with source lines. Roles are name-based clues; imports are unresolved AST declarations. Terminal output only. |
-
-Examples:
-
-```bash
-python3 code_xray.py scan . --section imports
-python3 code_xray.py inspect . --json
-python3 code_xray.py map . --group tests
-python3 code_xray.py map . --view folders
-python3 code_xray.py map . --view imports --all
-python3 code_xray.py rpm ./some-package.rpm
-```
-
-`scan`, `inspect`, and `rpm` also support JSON output. `-o PATH` creates a report only if the output path does not already exist. See the [inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) for supported formats, defaults, exclusions, and limitations.
 
 ## Architecture
 
@@ -69,7 +48,7 @@ The default inventory is bounded to 5,000 files, 256 KiB per file, and 32 MiB of
 ## Project materials
 
 - [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) — usage, output, supported observations, and limitations.
-- [Terminal demonstrations](https://github.com/orgobversary/xray/blob/main/docs/terminal-demonstrations.md) — reproducible synthetic map and engineering examples.
+- [Robinshood walkthrough](docs/terminal-demonstrations.md) — inspect project configuration and Python imports.
 - [Architecture](https://github.com/orgobversary/xray/blob/main/docs/architecture/overview.md) — system context, inspection pipeline, and package assurance.
 - [Artifact assurance](https://github.com/orgobversary/xray/blob/main/docs/artifact-assurance.md) — transfer rehearsal evidence and limitations.
 - [Security](https://github.com/orgobversary/xray/blob/main/SECURITY.md), [contributing](https://github.com/orgobversary/xray/blob/main/CONTRIBUTING.md), and [roadmap](https://github.com/orgobversary/xray/blob/main/ROADMAP.md).
