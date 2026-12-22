@@ -12,34 +12,23 @@
 
 **Read-only source, engineering, and RPM inspection.** Find evidence for navigating an unfamiliar project without executing its code. XRAY is a Python 3.11+ CLI with no runtime dependencies, AI service, API key, or server.
 
-[Quickstart](#quickstart) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
+[Quickstart](#quickstart) · [Usage](#usage) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
 
 ## Quickstart
-
-Clone XRAY and inspect a synthetic project. The example creates source text; XRAY reads it without running it.
 
 ```bash
 git clone https://github.com/orgobversary/xray.git
 cd xray
-xray_demo=$(mktemp -d)
-printf 'import os\n\ndef greet():\n    return "hello"\n' > "$xray_demo/example.py"
-printf '[tool.ruff]\n' > "$xray_demo/pyproject.toml"
-python3 code_xray.py scan "$xray_demo" --section symbols
-python3 code_xray.py inspect "$xray_demo"
-python3 code_xray.py map "$xray_demo" --view imports
+python3 code_xray.py --help
 ```
 
-The scan reports `greet` from the Python syntax tree, inspect reports the Ruff declaration, and the map lists `example.py:1` as an import declaration. These observations do not establish that a function or import runs.
-
-To install the `code-xray` command from this checkout:
+## Usage
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install .
-.venv/bin/code-xray --version
+python3 code_xray.py scan .
+python3 code_xray.py inspect .
+python3 code_xray.py map . --view imports
 ```
-
-This installs XRAY itself, not the project being inspected. The distribution package is named `obversary-xray`. See the [inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) for installation, remote scan examples, flags, and report handling.
 
 ## Capabilities
 
@@ -53,12 +42,12 @@ This installs XRAY itself, not the project being inspected. The distribution pac
 Examples:
 
 ```bash
-code-xray scan . --section imports
-code-xray inspect . --json
-code-xray map . --group tests
-code-xray map . --view folders
-code-xray map . --view imports --all
-code-xray rpm ./some-package.rpm
+python3 code_xray.py scan . --section imports
+python3 code_xray.py inspect . --json
+python3 code_xray.py map . --group tests
+python3 code_xray.py map . --view folders
+python3 code_xray.py map . --view imports --all
+python3 code_xray.py rpm ./some-package.rpm
 ```
 
 `scan`, `inspect`, and `rpm` also support JSON output. `-o PATH` creates a report only if the output path does not already exist. See the [inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) for supported formats, defaults, exclusions, and limitations.
