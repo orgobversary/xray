@@ -49,6 +49,17 @@ python3 code_xray.py rpm ./some-package.rpm --json -o package-report.json
 
 Reports name/version/architecture/summary, requirements, provided capabilities, payload paths, and scriptlet **text**. It never installs the RPM or executes its scriptlets. It does not extract RPM payloads, download source RPMs, or determine whether a package is trustworthy. Inside a toolbox, `--installed` queries that toolbox's RPM database, not the Silverblue host's database. To inspect source contents, obtain/extract the source separately and run `scan` on that directory.
 
+## Terminal colors
+
+Human-readable output from `scan`, `inspect`, `map`, and `rpm` accepts `--color auto`, `--color always`, or `--color never`. The default `auto` uses ANSI colors only for an interactive terminal when `TERM` is set to a value other than `dumb` and `NO_COLOR` is absent. `always` forces styling on human-readable streams; `never` disables it. Standard terminal colors follow your terminal theme.
+
+```bash
+python3 code_xray.py map . --view imports --color always
+python3 code_xray.py scan . --color never
+```
+
+JSON and reports written with `-o` remain plain even with `--color always`. Errors use stderr's terminal detection separately from stdout. XRAY sanitizes control characters in observed data before adding its own styling.
+
 ## Reading the output
 
 | Section | Meaning | Evidence strength |
