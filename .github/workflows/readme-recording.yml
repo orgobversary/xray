@@ -18,8 +18,8 @@ jobs:
           cat > /tmp/robinshood.tape <<'TAPE'
           Output docs/assets/demos/robinshood.gif
           Set Shell "bash"
-          Set Width 1280
-          Set Height 580
+          Set Width 1360
+          Set Height 690
           Set FontSize 21
           Set FontFamily "JetBrains Mono"
           Set LetterSpacing 0
@@ -35,7 +35,7 @@ jobs:
           Show
           Type "python3 code_xray.py scan https://github.com/orgobversary/robinshood.git --section entries"
           Enter
-          Sleep 9s
+          Sleep 7s
           TAPE
       - uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073
         with:
