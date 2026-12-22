@@ -5,15 +5,13 @@ A small, read-only Python CLI for getting oriented in unfamiliar code and RPM pa
 
 ## Start here
 
-Requires Python **3.11+**. From the checkout, try a synthetic example in a temporary directory.
+From the XRAY checkout, scan [Robinshood](https://github.com/orgobversary/robinshood) with Python **3.11+** and Git.
 
 ```bash
-demo=$(mktemp -d)
-printf 'def greet():\n    return "hello"\n' > "$demo/example.py"
-python3 code_xray.py scan "$demo" --section symbols
+python3 code_xray.py scan https://github.com/orgobversary/robinshood.git
 ```
 
-The symbols table identifies `greet` as a function at `example.py:1`. XRAY reads the declaration without calling the function.
+See the [local walkthrough](terminal-demonstrations.md) for `inspect` and `map`.
 
 For the installed command, create a virtual environment and install from this checkout.
 
@@ -21,7 +19,7 @@ For the installed command, create a virtual environment and install from this ch
 python3 -m venv .venv
 .venv/bin/python -m pip install .
 .venv/bin/code-xray --version
-.venv/bin/code-xray scan "$demo" --json
+.venv/bin/code-xray scan https://github.com/orgobversary/robinshood.git --json
 ```
 
 Both commands accept directories and individual files. Quote paths containing spaces. Use `-o PATH` to create a new report outside the target directory. Existing report files are preserved. JSON contains the complete bounded report. `--section` and `--limit` control the terminal tables.
@@ -31,7 +29,7 @@ Both commands accept directories and individual files. Quote paths containing sp
 With `git` installed, use the repository's HTTPS clone URL, not a file, tree, or branch page URL:
 
 ```bash
-python3 code_xray.py scan https://github.com/celery/vine.git
+python3 code_xray.py scan https://github.com/orgobversary/robinshood.git
 python3 code_xray.py scan https://gitlab.com/group/project.git --json
 ```
 
