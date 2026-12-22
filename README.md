@@ -16,15 +16,32 @@
 
 ## Quickstart
 
+Clone XRAY and run it with Python 3.11 or newer; no installation is needed.
+
 ```bash
 git clone https://github.com/orgobversary/xray.git
 cd xray
-python3 code_xray.py scan https://github.com/OWNER/REPO.git
+```
+
+Replace the examples below with your own targets. Remote scanning needs Git and an HTTPS repository **clone URL**. GitHub, GitLab, Codeberg, and other HTTPS Git hosts can be used.
+
+```bash
+# A remote Git repository
+python3 code_xray.py scan https://HOST/OWNER/REPOSITORY.git
+
+# A local project: begin with a map, then inspect its source
+python3 code_xray.py map /path/to/project
+python3 code_xray.py scan /path/to/project
+
+# An RPM file (requires the system rpm command)
+python3 code_xray.py rpm /path/to/package.rpm
 ```
 
 ## Demo
 
-![XRAY scanning Robinshood for Python entry points](docs/assets/demos/robinshood.gif)
+This walkthrough maps a local [Robinshood](https://github.com/orgobversary/robinshood) checkout, scans its remote repository, and queries a Fedora GNU Hello RPM. The results are observations, not proof of execution or package trust. [Recreate the recording](https://github.com/orgobversary/xray/blob/main/docs/demos/README.md).
+
+![XRAY terminal walkthrough showing setup, a project map, a remote scan, and an RPM query.](docs/assets/demos/robinshood.gif)
 
 ## Capabilities
 
@@ -47,12 +64,12 @@ The [architecture overview](https://github.com/orgobversary/xray/blob/main/docs/
 
 XRAY inspects targets as data: it does not import target modules, execute target code, install inspected packages, or run RPM scriptlets. Findings include evidence and limitations; a filename, declaration, syntax match, or document marker does not prove execution, configuration enforcement, signature validity, provenance, or publication.
 
-The default inventory is bounded to 5,000 files, 256 KiB per file, and 32 MiB of scanned content. Warnings and skipped-content counts matter when interpreting results. Common generated folders, lockfiles in standalone scans, credential-like names, and symlinks are excluded; `.gitignore` is not interpreted. Remote limits apply after cloning, not to the Git download or object database. Reports may contain sensitive text; review them before sharing. XRAY does not upload reports.
+Inspection is bounded and excludes common generated directories, credential-like filenames, and symlinks. Remote limits apply after cloning, not to the Git download or object database. Reports may contain sensitive text; review them before sharing. See the [inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) for limits, exclusions, and warnings.
 
 ## Project materials
 
 - [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) — usage, output, supported observations, and limitations.
-- [Robinshood walkthrough](docs/terminal-demonstrations.md) — inspect project configuration and Python imports.
+- [Robinshood walkthrough](https://github.com/orgobversary/xray/blob/main/docs/terminal-demonstrations.md) — inspect project configuration and Python imports.
 - [Architecture](https://github.com/orgobversary/xray/blob/main/docs/architecture/overview.md) — system context, inspection pipeline, and package assurance.
 - [Artifact assurance](https://github.com/orgobversary/xray/blob/main/docs/artifact-assurance.md) — transfer rehearsal evidence and limitations.
 - [Security](https://github.com/orgobversary/xray/blob/main/SECURITY.md), [contributing](https://github.com/orgobversary/xray/blob/main/CONTRIBUTING.md), and [roadmap](https://github.com/orgobversary/xray/blob/main/ROADMAP.md).

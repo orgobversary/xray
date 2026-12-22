@@ -22,9 +22,9 @@ python3 -m venv .venv
 .venv/bin/code-xray scan https://github.com/orgobversary/robinshood.git --json
 ```
 
-Both commands accept directories and individual files. Quote paths containing spaces. Use `-o PATH` to create a new report outside the target directory. Existing report files are preserved. JSON contains the complete bounded report. `--section` and `--limit` control the terminal tables.
+`scan` accepts directories and individual files; `inspect` and `map` accept local directories. Quote paths containing spaces. Use `-o PATH` to create a new report outside the target directory. Existing report files are preserved. JSON contains the complete bounded report. `--section` and `--limit` control the terminal tables.
 
-## GitHub / GitLab
+## Remote Git repositories
 
 With `git` installed, use the repository's HTTPS clone URL, not a file, tree, or branch page URL:
 
@@ -33,7 +33,7 @@ python3 code_xray.py scan https://github.com/orgobversary/robinshood.git
 python3 code_xray.py scan https://gitlab.com/group/project.git --json
 ```
 
-The tool downloads a shallow, default-branch clone into a temporary directory, records its commit, materializes ordinary files using `git archive`, inspects them, then removes its temporary copy. There is no checkout, dependency installation, build, or execution of repository code. Git must have network access. Private repositories can use Git's existing credential helper; prompts are disabled and tokens embedded in URLs are rejected. Self-hosted HTTPS GitLab works the same way. For another branch, submodules, LFS content, or offline use, obtain your own local checkout and scan its path.
+The tool downloads a shallow, default-branch clone into a temporary directory, records its commit, materializes ordinary files using `git archive`, inspects them, then removes its temporary copy. There is no checkout, dependency installation, build, or execution of repository code. Git must have network access. Private repositories can use Git's existing credential helper; prompts are disabled and tokens embedded in URLs are rejected. Other HTTPS Git hosts, including Codeberg and self-hosted services, follow the same URL rules. For another branch, submodules, LFS content, or offline use, obtain your own local checkout and scan its path.
 
 Remote limits bound inspected materialized content, not Git's network download or object database. An unusually large repository can still have a large clone. Links, oversized files, lockfiles, generated directories, and submodules are omitted from the remote inventory; warnings distinguish that from a full inventory.
 
