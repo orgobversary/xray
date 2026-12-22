@@ -12,15 +12,17 @@
 
 **Read-only source, engineering, and RPM inspection.** Find evidence for navigating an unfamiliar project without executing its code. XRAY is a Python 3.11+ CLI with no runtime dependencies, AI service, API key, or server.
 
-[Quickstart](#quickstart) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
+[Quickstart](#quickstart) · [Demo](#demo) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Inspection guide](https://github.com/orgobversary/xray/blob/main/docs/inspection-guide.md) · [Releases](https://github.com/orgobversary/xray/releases)
 
 ## Quickstart
 
 ```bash
 git clone https://github.com/orgobversary/xray.git
 cd xray
-python3 code_xray.py scan https://github.com/orgobversary/robinshood.git --section entries
+python3 code_xray.py scan https://github.com/OWNER/REPO.git
 ```
+
+## Demo
 
 ![XRAY scanning Robinshood for Python entry points](docs/assets/demos/robinshood.gif)
 
