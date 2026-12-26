@@ -51,7 +51,7 @@ fail_under = 70
 
 [dependency-groups]
 test = ["coverage==7.18.0"]
-quality = ["ruff==0.17.6", "mypy==2.4.1"]
+quality = ["ruff==0.17.6", "mypy==2.5.0"]
 package = ["build==1.6.1", "twine==7.0.0"]
 security = ["bandit==1.9.4", "pip-audit==2.10.1"]
 maintenance = ["pre-commit==4.7.0"]
