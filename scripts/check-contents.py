@@ -52,6 +52,7 @@ for filename in sys.argv[1:]:
             "PKG-INFO",
             "setup.cfg",
             "tests/test_xray.py",
+            "tests/test_menu.py",
         } | {
             f"obversary_xray.egg-info/{item}"
             for item in (

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a Bruce Banner ANSI entry menu for interactive no-argument launches and
+  `code-xray menu`. Route numbered choices through the existing scan, inspect,
+  map, and RPM commands, with map-view and RPM-source choices. Keep direct CLI,
+  JSON, and saved-report behavior; use compact and ASCII fallbacks where needed.
+
 ## 0.3.0 — 2026-12-20
 
 - Explore local projects with `code-xray map`, including compact inferred groups, group details, a folder view, and Python import declarations with file and line evidence. Map output is terminal-only; file roles are heuristics and imports are not resolved or confirmed to run.

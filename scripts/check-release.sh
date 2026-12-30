@@ -39,6 +39,11 @@ for kind in direct rebuilt; do
         test "$GITHUB_REF_NAME" = "v$version"
     fi
     "$kind/env/bin/code-xray" --help > /dev/null
+    "$kind/env/bin/code-xray" menu --help > /dev/null
+    status=0
+    "$kind/env/bin/code-xray" menu < /dev/null > "$kind.menu" 2>/dev/null || status=$?
+    test "$status" = 2
+    test ! -s "$kind.menu"
     "$kind/env/bin/code-xray" map demo > "$kind.map"
     cmp expected.map "$kind.map"
     "$kind/env/bin/code-xray" map demo --group manifest --all > "$kind.group.map"
