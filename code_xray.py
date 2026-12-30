@@ -1312,8 +1312,188 @@ def requested_color(arguments):
     return mode
 
 
+# Orb adapted from Bruce Banner's 02-xray-orb (MIT, copyright 2026 bmo).
+# See docs/terminal-menu.md for the pinned source and attribution.
+MENU_ORB = (
+    "                    .       .",
+    "                .-'''''-.",
+    "             .-'   /|\\   '-.",
+    "            /  .--' | '--.  \\",
+    "       ----+---(----+----)---+----",
+    "            \\  '--. | .--'  /",
+    "             '-.   \\|/   .-'",
+    "                '-.....-'",
+    "                    .",
+    "       X R A Y   /   source inspection",
+    "       Inspect first. Never execute.",
+)
+MENU_ACTIONS = {
+    "1": ("scan", "Source files / local path or HTTPS Git"),
+    "2": ("inspect", "Engineering declarations / local path"),
+    "3": ("map", "File groups, folders and Python imports"),
+    "4": ("rpm", "Package metadata and scriptlet text"),
+}
+
+
+def interactive_terminal():
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def menu_unicode():
+    try:
+        "╭─╮│╰╯".encode(sys.stdout.encoding or "utf-8")
+    except (UnicodeError, LookupError):
+        return False
+    return True
+
+
+def menu_screen(style, *, columns=80, rows=24, unicode=True):
+    """Render trusted menu labels; no filesystem or inspection work occurs here."""
+    body = [("title", f"XRAY {VERSION} / INSPECTION DESK"), ("note", "")]
+    if columns >= 60 and rows >= 24:
+        body.extend(("title", line) for line in MENU_ORB)
+    else:
+        body.append(("note", "Inspect first. Never execute."))
+    body.append(("note", ""))
+    body.extend(
+        (
+            "heading",
+            f"[{key}] {('RPM' if action == 'rpm' else action.capitalize()):<9} {description}",
+        )
+        for key, (action, description) in MENU_ACTIONS.items()
+    )
+    body.append(("heading", "[H] Help       [V] Version       [Q] Quit"))
+    if columns < 60:
+        return "\n".join(
+            style.paint(role, part)
+            for role, line in body
+            for part in (
+                textwrap.wrap(line, width=max(1, columns), break_on_hyphens=False)
+                or [""]
+            )
+        )
+    tl, tr, bl, br, horizontal, vertical = "╭╮╰╯─│" if unicode else "++++-|"
+    lines = [style.paint("heading", tl + horizontal * 58 + tr)]
+    for role, line in body:
+        lines.append(
+            style.paint("heading", vertical + " ")
+            + style.paint(role, line.ljust(56))
+            + style.paint("heading", " " + vertical)
+        )
+    lines.append(style.paint("heading", bl + horizontal * 58 + br))
+    return "\n".join(lines)
+
+
+def menu_prompt(label, *, default=None):
+    """Keep prompt text trusted, and treat the complete answer as one value."""
+    columns = max(1, shutil.get_terminal_size().columns)
+    if default is not None:
+        label += f" [Enter: {default}]"
+    print(textwrap.fill(label, width=columns, break_on_hyphens=False))
+    return input("> " if columns >= 2 else ">").strip()
+
+
+def menu_target(action):
+    label = (
+        "RPM file or installed package name; :back returns."
+        if action == "rpm"
+        else "Target path"
+        + (" or HTTPS Git clone URL" if action == "scan" else "")
+        + "; :back returns. Spaces need no quotes."
+    )
+    while True:
+        target = menu_prompt(label, default="." if action != "rpm" else None)
+        if target == ":back":
+            return None
+        if not target and action != "rpm":
+            return "."
+        if not target or not all(char.isprintable() for char in target):
+            print("Enter a target without terminal control characters.")
+            continue
+        return target
+
+
+def menu_choice(label, choices, *, default="1"):
+    while True:
+        choice = menu_prompt(label + " :back returns.", default=default).lower()
+        if choice == ":back":
+            return None
+        choice = choice or default
+        if choice in choices:
+            return choice
+        print("Choose one of: " + ", ".join(choices) + ".")
+
+
+def run_menu(parser, mode):
+    """Dispatch explicit menu choices through the existing command parser."""
+    style = TerminalStyle(color_enabled(mode, sys.stdout))
+    try:
+        while True:
+            size = shutil.get_terminal_size()
+            print(
+                menu_screen(
+                    style, columns=size.columns, rows=size.lines, unicode=menu_unicode()
+                )
+            )
+            selection = (
+                input("Choice > " if size.columns >= 9 else "> ").strip().lower()
+            )
+            if selection in ("q", "quit", "exit"):
+                return 0
+            if selection in ("h", "help", "v", "version"):
+                print(parser.format_help() if selection in ("h", "help") else VERSION)
+            elif selection in MENU_ACTIONS:
+                action, description = MENU_ACTIONS[selection]
+                flags = []
+                if action == "rpm":
+                    source = menu_choice(
+                        "RPM source: [1] File  [2] Installed package", ("1", "2")
+                    )
+                    if source is None:
+                        continue
+                    if source == "2":
+                        flags.append("--installed")
+                elif action == "map":
+                    view = menu_choice(
+                        "Map view: [1] Groups  [2] Folders  [3] Python imports",
+                        ("1", "2", "3"),
+                    )
+                    if view is None:
+                        continue
+                    if view != "1":
+                        flags.extend(
+                            ("--view", "folders" if view == "2" else "imports")
+                        )
+                target = menu_target(action)
+                if target is None:
+                    continue
+                print(style.paint("title", f"XRAY / {action.upper()}"))
+                print(style.paint("note", description))
+                # The target is one literal argument, including spaces or leading '-'.
+                # No shell, command string, target import, or target execution is added.
+                status = main([action, "--color", mode, *flags, "--", target])
+                if status:
+                    print(
+                        style.paint(
+                            "warning", "Inspection failed; see the error above."
+                        )
+                    )
+            else:
+                print("Choose 1-4, H for help, V for version, or Q to quit.")
+                continue
+            menu_prompt("Press Enter to return to the menu.")
+    except EOFError:
+        print()
+        return 0
+    except KeyboardInterrupt:
+        print("\nCancelled.", file=sys.stderr)
+        return 130
+
+
 def main(argv=None):
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if not arguments and interactive_terminal():
+        arguments = ["menu"]
 
     class Parser(argparse.ArgumentParser):
         def error(self, message):
@@ -1325,6 +1505,9 @@ def main(argv=None):
     parser = Parser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="action", required=True)
+    menu = sub.add_parser(
+        "menu", help="Open the interactive ANSI inspection desk (terminal only)"
+    )
     source = sub.add_parser(
         "scan",
         help="Inspect a local path or HTTPS GitHub/GitLab clone URL",
@@ -1407,7 +1590,7 @@ def main(argv=None):
             type=Path,
             help="write report, refuse an existing output file",
         )
-    for command in (source, inspect, mapping, package):
+    for command in (source, inspect, mapping, package, menu):
         command.add_argument(
             "--color",
             choices=("auto", "always", "never"),
@@ -1415,6 +1598,12 @@ def main(argv=None):
             help="terminal colors: auto, always, or never (default: auto)",
         )
     args = parser.parse_args(arguments)
+    if args.action == "menu":
+        if not interactive_terminal():
+            menu.error(
+                "menu requires interactive stdin and stdout; use scan, inspect, map, or rpm in scripts"
+            )
+        return run_menu(parser, args.color)
     if args.action == "map":
         if args.group and args.view:
             mapping.error("--group and --view cannot be combined")

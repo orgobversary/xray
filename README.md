@@ -25,6 +25,27 @@ cd xray
 
 Replace the examples below with your own targets. Remote scanning needs Git and an HTTPS repository **clone URL**. GitHub, GitLab, Codeberg, and other HTTPS Git hosts can be used.
 
+### Enter through the terminal menu
+
+```bash
+python3 code_xray.py
+# Or, after installing XRAY:
+code-xray
+```
+
+With interactive input and output, launching without arguments opens the
+Bruce Banner orb and numbered menu. Choose Scan, Inspect, Map, or RPM, enter a
+target, and press Enter after the report to return. Map offers groups, folders,
+and Python imports; RPM offers a file or installed-package query. Help, version,
+and quit are available from the same screen.
+
+Open it explicitly with `code-xray menu`, or use `code-xray menu --color never`
+for plain output. Narrow and short terminals use a compact layout. The menu
+uses only Python's standard library; its artwork ships inside XRAY.
+See the [terminal menu guide](docs/terminal-menu.md) for controls and boundaries.
+
+### Use direct commands
+
 ```bash
 # A remote Git repository
 python3 code_xray.py scan https://HOST/OWNER/REPOSITORY.git
@@ -47,6 +68,7 @@ This walkthrough maps a local [Robinshood](https://github.com/orgobversary/robin
 
 | Command and target | Evidence and boundaries |
 | --- | --- |
+| `menu`: interactive terminal | A numbered entry point for the existing commands. Nothing is inspected until you select an action and supply its target. |
 | `scan`: local file, directory, or HTTPS Git clone URL | Source inventory, syntax and text clues, dependencies, and entry points. No execution trace or resolved call graph. Remote scans use the default branch. |
 | `inspect`: local directory | Engineering declarations, lockfile paths, SPDX declarations, and selected SBOM and provenance markers. Findings do not verify hosted settings, signatures, authenticity, or publication. |
 | `rpm`: RPM file or installed package | Metadata, requirements, payload paths, and scriptlet text. Requires the system `rpm` command; does not install packages or run scriptlets. |
